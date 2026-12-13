@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bottom bar: page status on the left, controller hints on the right. Hints are tappable for touch users. -->
+<UserControl
+    x:Class="AllyFlow.App.Controls.ButtonHintBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ctl="using:AllyFlow.App.Controls"
+    IsTabStop="False">
+
+    <Grid Height="{StaticResource AfHintBarHeight}"
+          Padding="{StaticResource AfHintBarPadding}"
+          Background="{ThemeResource AfSurfaceSunkenBrush}"
+          ColumnSpacing="{StaticResource AfSpace5}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <TextBlock x:Name="StatusBlock" Style="{StaticResource AfTextCaption}"
+                   VerticalAlignment="Center" TextWrapping="NoWrap" MaxLines="1"
+                   AutomationProperties.LiveSetting="Polite" />
+
+        <ItemsControl x:Name="HintsHost" Grid.Column="1" IsTabStop="False" VerticalAlignment="Center">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="8" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="ctl:ButtonHint">
+                    <Button Style="{StaticResource AfHintButtonStyle}" Click="Hint_Click"
+                            AutomationProperties.Name="{x:Bind AutomationName}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <ctl:GlyphCap ButtonName="{x:Bind Button}" />
+                            <TextBlock Text="{x:Bind Label}" Style="{StaticResource AfTextLabel}" />
+                        </StackPanel>
+                    </Button>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Grid>
+</UserControl>

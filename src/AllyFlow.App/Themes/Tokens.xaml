@@ -1,0 +1,293 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Ally Flow design tokens for the console/handheld shell (docs/design/console-ui.md).
+    Units are effective pixels; the ROG Xbox Ally X runs at 150 %, so the window is 1280x720 epx.
+    Merged through Themes/Controls.xaml; do not merge this file on its own as well.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ResourceDictionary.ThemeDictionaries>
+        <!-- Dark is the only designed theme; "Default" also serves Light until the app forces Dark. -->
+        <ResourceDictionary x:Key="Default">
+            <Color x:Key="AfGroundColor">#FF0E1014</Color>
+            <Color x:Key="AfSurfaceColor">#FF161920</Color>
+            <Color x:Key="AfSurfaceRaisedColor">#FF1E222A</Color>
+            <Color x:Key="AfSurfaceSunkenColor">#FF0A0B0E</Color>
+            <Color x:Key="AfStrokeColor">#FF2B303A</Color>
+            <Color x:Key="AfStrokeStrongColor">#FF3C4350</Color>
+            <Color x:Key="AfTextColor">#FFECEEF3</Color>
+            <Color x:Key="AfTextSecondaryColor">#FFA9B0BD</Color>
+            <Color x:Key="AfTextTertiaryColor">#FF858C9A</Color>
+            <Color x:Key="AfAccentColor">#FF8AA4FF</Color>
+            <Color x:Key="AfAccentHoverColor">#FFA3B8FF</Color>
+            <Color x:Key="AfAccentPressedColor">#FF7590F0</Color>
+            <Color x:Key="AfOnAccentColor">#FF0B0E17</Color>
+            <Color x:Key="AfAccentSubtleColor">#FF232C47</Color>
+            <Color x:Key="AfFocusRingColor">#FFF5F7FF</Color>
+            <Color x:Key="AfFocusGapColor">#FF0E1014</Color>
+            <Color x:Key="AfDangerColor">#FFC93A2E</Color>
+            <Color x:Key="AfDangerHoverColor">#FFDA4A3D</Color>
+            <Color x:Key="AfDangerPressedColor">#FFA83025</Color>
+            <Color x:Key="AfOnDangerColor">#FFFFFFFF</Color>
+
+            <SolidColorBrush x:Key="AfGroundBrush" Color="{StaticResource AfGroundColor}" />
+            <SolidColorBrush x:Key="AfSurfaceBrush" Color="{StaticResource AfSurfaceColor}" />
+            <SolidColorBrush x:Key="AfSurfaceRaisedBrush" Color="{StaticResource AfSurfaceRaisedColor}" />
+            <SolidColorBrush x:Key="AfSurfaceSunkenBrush" Color="{StaticResource AfSurfaceSunkenColor}" />
+            <SolidColorBrush x:Key="AfStrokeBrush" Color="{StaticResource AfStrokeColor}" />
+            <SolidColorBrush x:Key="AfStrokeStrongBrush" Color="{StaticResource AfStrokeStrongColor}" />
+            <SolidColorBrush x:Key="AfTextBrush" Color="{StaticResource AfTextColor}" />
+            <SolidColorBrush x:Key="AfTextSecondaryBrush" Color="{StaticResource AfTextSecondaryColor}" />
+            <SolidColorBrush x:Key="AfTextTertiaryBrush" Color="{StaticResource AfTextTertiaryColor}" />
+            <SolidColorBrush x:Key="AfAccentBrush" Color="{StaticResource AfAccentColor}" />
+            <SolidColorBrush x:Key="AfAccentHoverBrush" Color="{StaticResource AfAccentHoverColor}" />
+            <SolidColorBrush x:Key="AfAccentPressedBrush" Color="{StaticResource AfAccentPressedColor}" />
+            <SolidColorBrush x:Key="AfOnAccentBrush" Color="{StaticResource AfOnAccentColor}" />
+            <SolidColorBrush x:Key="AfAccentSubtleBrush" Color="{StaticResource AfAccentSubtleColor}" />
+            <SolidColorBrush x:Key="AfFocusRingBrush" Color="{StaticResource AfFocusRingColor}" />
+            <SolidColorBrush x:Key="AfFocusGapBrush" Color="{StaticResource AfFocusGapColor}" />
+            <SolidColorBrush x:Key="AfDangerBrush" Color="{StaticResource AfDangerColor}" />
+            <SolidColorBrush x:Key="AfDangerHoverBrush" Color="{StaticResource AfDangerHoverColor}" />
+            <SolidColorBrush x:Key="AfDangerPressedBrush" Color="{StaticResource AfDangerPressedColor}" />
+            <SolidColorBrush x:Key="AfOnDangerBrush" Color="{StaticResource AfOnDangerColor}" />
+            <!-- Hover/pressed veil laid over any button fill. -->
+            <SolidColorBrush x:Key="AfStateVeilHoverBrush" Color="#14FFFFFF" />
+            <SolidColorBrush x:Key="AfStateVeilPressedBrush" Color="#29000000" />
+
+            <!-- AFMF states: always paired with a distinct glyph and a word (StatusPill). -->
+            <SolidColorBrush x:Key="AfStateWorkingBrush" Color="#FF4FD1A5" />
+            <SolidColorBrush x:Key="AfStateWorkingBackgroundBrush" Color="#FF12302A" />
+            <SolidColorBrush x:Key="AfStateUnconfirmedBrush" Color="#FFF2C14E" />
+            <SolidColorBrush x:Key="AfStateUnconfirmedBackgroundBrush" Color="#FF33290F" />
+            <SolidColorBrush x:Key="AfStateOffBrush" Color="#FFA9B0BD" />
+            <SolidColorBrush x:Key="AfStateOffBackgroundBrush" Color="#FF23272F" />
+            <SolidColorBrush x:Key="AfStateUnavailableBrush" Color="#FFFF7A6B" />
+            <SolidColorBrush x:Key="AfStateUnavailableBackgroundBrush" Color="#FF3A1A18" />
+
+            <!-- Rating 0..3 (ghosting, responsiveness): hue and lightness both step; bar count carries the value. -->
+            <SolidColorBrush x:Key="AfRating0Brush" Color="#FF4FD1A5" />
+            <SolidColorBrush x:Key="AfRating1Brush" Color="#FFB5D96A" />
+            <SolidColorBrush x:Key="AfRating2Brush" Color="#FFF2B04E" />
+            <SolidColorBrush x:Key="AfRating3Brush" Color="#FFFF7A6B" />
+            <SolidColorBrush x:Key="AfRatingEmptyBrush" Color="#FF3C4350" />
+
+            <!-- Monogram tile grounds, picked by a hash of the game key. Muted so the grid stays calm. -->
+            <SolidColorBrush x:Key="AfTileHue0Brush" Color="#FF2A3550" />
+            <SolidColorBrush x:Key="AfTileHue1Brush" Color="#FF2E4240" />
+            <SolidColorBrush x:Key="AfTileHue2Brush" Color="#FF43322F" />
+            <SolidColorBrush x:Key="AfTileHue3Brush" Color="#FF3A3048" />
+            <SolidColorBrush x:Key="AfTileHue4Brush" Color="#FF3D3D2C" />
+            <SolidColorBrush x:Key="AfTileHue5Brush" Color="#FF2C3A4A" />
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="HighContrast">
+            <Color x:Key="AfGroundColor">#FF000000</Color>
+            <Color x:Key="AfSurfaceColor">#FF000000</Color>
+            <Color x:Key="AfSurfaceRaisedColor">#FF000000</Color>
+            <Color x:Key="AfSurfaceSunkenColor">#FF000000</Color>
+            <Color x:Key="AfStrokeColor">#FFFFFFFF</Color>
+            <Color x:Key="AfStrokeStrongColor">#FFFFFFFF</Color>
+            <Color x:Key="AfTextColor">#FFFFFFFF</Color>
+            <Color x:Key="AfTextSecondaryColor">#FFFFFFFF</Color>
+            <Color x:Key="AfTextTertiaryColor">#FFFFFFFF</Color>
+            <Color x:Key="AfAccentColor">#FF00FFFF</Color>
+            <Color x:Key="AfAccentHoverColor">#FF00FFFF</Color>
+            <Color x:Key="AfAccentPressedColor">#FF00FFFF</Color>
+            <Color x:Key="AfOnAccentColor">#FF000000</Color>
+            <Color x:Key="AfAccentSubtleColor">#FF000000</Color>
+            <Color x:Key="AfFocusRingColor">#FFFFFFFF</Color>
+            <Color x:Key="AfFocusGapColor">#FF000000</Color>
+            <Color x:Key="AfDangerColor">#FFFFFF00</Color>
+            <Color x:Key="AfDangerHoverColor">#FFFFFF00</Color>
+            <Color x:Key="AfDangerPressedColor">#FFFFFF00</Color>
+            <Color x:Key="AfOnDangerColor">#FF000000</Color>
+
+            <SolidColorBrush x:Key="AfGroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfSurfaceRaisedBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfSurfaceSunkenBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AfStrokeStrongBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AfTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AfTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AfTextTertiaryBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+            <SolidColorBrush x:Key="AfAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AfAccentHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AfAccentPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AfOnAccentBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="AfAccentSubtleBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfFocusRingBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AfFocusGapBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfDangerBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="AfDangerHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AfDangerPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="AfOnDangerBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+            <SolidColorBrush x:Key="AfStateVeilHoverBrush" Color="Transparent" />
+            <SolidColorBrush x:Key="AfStateVeilPressedBrush" Color="Transparent" />
+
+            <SolidColorBrush x:Key="AfStateWorkingBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AfStateWorkingBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfStateUnconfirmedBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AfStateUnconfirmedBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfStateOffBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AfStateOffBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfStateUnavailableBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AfStateUnavailableBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+
+            <SolidColorBrush x:Key="AfRating0Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AfRating1Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AfRating2Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AfRating3Brush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="AfRatingEmptyBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+
+            <SolidColorBrush x:Key="AfTileHue0Brush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfTileHue1Brush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfTileHue2Brush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfTileHue3Brush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfTileHue4Brush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="AfTileHue5Brush" Color="{ThemeResource SystemColorWindowColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!-- ============ Type ============ -->
+    <FontFamily x:Key="AfFontDisplay">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="AfFontText">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="AfFontIcons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+    <x:Double x:Key="AfFontSizeDisplay">40</x:Double>
+    <x:Double x:Key="AfFontSizeMetric">52</x:Double>
+    <x:Double x:Key="AfFontSizeTitle">30</x:Double>
+    <x:Double x:Key="AfFontSizeSubtitle">24</x:Double>
+    <x:Double x:Key="AfFontSizeBodyLarge">20</x:Double>
+    <x:Double x:Key="AfFontSizeBody">18</x:Double>
+    <x:Double x:Key="AfFontSizeCaption">16</x:Double>
+    <x:Double x:Key="AfFontSizeLabel">16</x:Double>
+    <x:Double x:Key="AfFontSizeGlyphCap">14</x:Double>
+    <x:Double x:Key="AfIconSize">20</x:Double>
+    <x:Double x:Key="AfIconSizeSmall">18</x:Double>
+
+    <!-- Long explanatory text stops near 70 characters. -->
+    <x:Double x:Key="AfReadingMaxWidth">720</x:Double>
+
+    <!-- ============ Spacing (4 epx base) ============ -->
+    <x:Double x:Key="AfSpace1">4</x:Double>
+    <x:Double x:Key="AfSpace2">8</x:Double>
+    <x:Double x:Key="AfSpace3">12</x:Double>
+    <x:Double x:Key="AfSpace4">16</x:Double>
+    <x:Double x:Key="AfSpace5">24</x:Double>
+    <x:Double x:Key="AfSpace6">32</x:Double>
+    <x:Double x:Key="AfSpace7">48</x:Double>
+    <x:Double x:Key="AfSpace8">64</x:Double>
+
+    <Thickness x:Key="AfPagePadding">32,24,32,16</Thickness>
+    <Thickness x:Key="AfCardPadding">24</Thickness>
+    <Thickness x:Key="AfSectionHeaderMargin">0,32,0,12</Thickness>
+    <Thickness x:Key="AfButtonPadding">24,0</Thickness>
+    <Thickness x:Key="AfTopBarPadding">32,0</Thickness>
+    <Thickness x:Key="AfHintBarPadding">32,0</Thickness>
+
+    <!-- ============ Radii ============ -->
+    <CornerRadius x:Key="AfRadiusSmall">6</CornerRadius>
+    <CornerRadius x:Key="AfRadiusControl">10</CornerRadius>
+    <CornerRadius x:Key="AfRadiusCard">14</CornerRadius>
+    <CornerRadius x:Key="AfRadiusPill">18</CornerRadius>
+    <CornerRadius x:Key="AfRadiusRound">14</CornerRadius>
+
+    <!-- ============ Sizes ============ -->
+    <x:Double x:Key="AfTouchMin">56</x:Double>
+    <x:Double x:Key="AfButtonHeight">60</x:Double>
+    <x:Double x:Key="AfButtonHeightLarge">72</x:Double>
+    <x:Double x:Key="AfTopBarHeight">72</x:Double>
+    <x:Double x:Key="AfTabHeight">56</x:Double>
+    <x:Double x:Key="AfHintBarHeight">56</x:Double>
+    <x:Double x:Key="AfPillHeight">36</x:Double>
+    <x:Double x:Key="AfGlyphCapSize">28</x:Double>
+    <x:Double x:Key="AfGlyphCapWideWidth">40</x:Double>
+    <x:Double x:Key="AfTileWidth">280</x:Double>
+    <x:Double x:Key="AfTileArtHeight">158</x:Double>
+    <x:Double x:Key="AfTileInfoHeight">68</x:Double>
+    <x:Double x:Key="AfTileHeight">226</x:Double>
+    <x:Double x:Key="AfTileGap">24</x:Double>
+    <x:Double x:Key="AfRatingSegmentWidth">152</x:Double>
+    <x:Double x:Key="AfRatingSegmentHeight">96</x:Double>
+
+    <!-- Focus: white outer ring, ground-colored gap, 4 epx outside the control. -->
+    <Thickness x:Key="AfFocusPrimaryThickness">3</Thickness>
+    <Thickness x:Key="AfFocusSecondaryThickness">2</Thickness>
+    <Thickness x:Key="AfFocusMargin">-4</Thickness>
+
+    <!-- ============ Text styles ============ -->
+    <Style x:Key="AfTextBase" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource AfFontText}" />
+        <Setter Property="Foreground" Value="{ThemeResource AfTextBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+    </Style>
+
+    <Style x:Key="AfTextDisplay" TargetType="TextBlock" BasedOn="{StaticResource AfTextBase}">
+        <Setter Property="FontFamily" Value="{StaticResource AfFontDisplay}" />
+        <Setter Property="FontSize" Value="{StaticResource AfFontSizeDisplay}" />
+        <Setter Property="LineHeight" Value="48" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="CharacterSpacing" Value="-10" />
+        <Setter Property="MaxLines" Value="2" />
+    </Style>
+
+    <Style x:Key="AfTextMetric" TargetType="TextBlock" BasedOn="{StaticResource AfTextBase}">
+        <Setter Property="FontFamily" Value="{StaticResource AfFontDisplay}" />
+        <Setter Property="FontSize" Value="{StaticResource AfFontSizeMetric}" />
+        <Setter Property="LineHeight" Value="56" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="CharacterSpacing" Value="-15" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+    </Style>
+
+    <Style x:Key="AfTextTitle" TargetType="TextBlock" BasedOn="{StaticResource AfTextBase}">
+        <Setter Property="FontFamily" Value="{StaticResource AfFontDisplay}" />
+        <Setter Property="FontSize" Value="{StaticResource AfFontSizeTitle}" />
+        <Setter Property="LineHeight" Value="38" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MaxLines" Value="2" />
+    </Style>
+
+    <Style x:Key="AfTextSubtitle" TargetType="TextBlock" BasedOn="{StaticResource AfTextBase}">
+        <Setter Property="FontFamily" Value="{StaticResource AfFontDisplay}" />
+        <Setter Property="FontSize" Value="{StaticResource AfFontSizeSubtitle}" />
+        <Setter Property="LineHeight" Value="32" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style x:Key="AfTextBodyLarge" TargetType="TextBlock" BasedOn="{StaticResource AfTextBase}">
+        <Setter Property="FontSize" Value="{StaticResource AfFontSizeBodyLarge}" />
+        <Setter Property="LineHeight" Value="28" />
+    </Style>
+
+    <Style x:Key="AfTextBody" TargetType="TextBlock" BasedOn="{StaticResource AfTextBase}">
+        <Setter Property="FontSize" Value="{StaticResource AfFontSizeBody}" />
+        <Setter Property="LineHeight" Value="26" />
+        <Setter Property="MaxWidth" Value="{StaticResource AfReadingMaxWidth}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+    </Style>
+
+    <Style x:Key="AfTextCaption" TargetType="TextBlock" BasedOn="{StaticResource AfTextBase}">
+        <Setter Property="FontSize" Value="{StaticResource AfFontSizeCaption}" />
+        <Setter Property="LineHeight" Value="22" />
+        <Setter Property="Foreground" Value="{ThemeResource AfTextSecondaryBrush}" />
+    </Style>
+
+    <Style x:Key="AfTextLabel" TargetType="TextBlock" BasedOn="{StaticResource AfTextBase}">
+        <Setter Property="FontSize" Value="{StaticResource AfFontSizeLabel}" />
+        <Setter Property="LineHeight" Value="20" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <Style x:Key="AfIconText" TargetType="FontIcon">
+        <Setter Property="FontFamily" Value="{StaticResource AfFontIcons}" />
+        <Setter Property="FontSize" Value="{StaticResource AfIconSize}" />
+    </Style>
+</ResourceDictionary>

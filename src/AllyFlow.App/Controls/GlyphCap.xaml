@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome controller button cap: round for A/B/X/Y, wide for LB/RB/LT/RT, drawn icon for View/Menu. -->
+<UserControl
+    x:Class="AllyFlow.App.Controls.GlyphCap"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False"
+    AutomationProperties.AccessibilityView="Raw">
+    <Border x:Name="Cap" Style="{StaticResource AfGlyphCapStyle}">
+        <Grid>
+            <TextBlock x:Name="CapText" Style="{StaticResource AfGlyphCapTextStyle}" />
+            <FontIcon x:Name="CapIcon" FontFamily="{StaticResource AfFontIcons}" FontSize="14"
+                      Foreground="{ThemeResource AfGroundBrush}" Visibility="Collapsed" />
+        </Grid>
+    </Border>
+</UserControl>
