@@ -1,0 +1,157 @@
+using System.Collections.ObjectModel;
+using AllyFlow.App.Input;
+using AllyFlow.App.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace AllyFlow.App.ViewModels;
+
+public sealed class ButtonOption : ObservableObject
+{
+    private readonly Action _changed;
+    private bool? _isChecked;
+
+    public ButtonOption(GamepadButtons button, string label, bool isChecked, Action changed)
+    {
+        Button = button;
+        Label = label;
+        _isChecked = isChecked;
+        _changed = changed;
+    }
+
+    public GamepadButtons Button { get; }
+    public string Label { get; }
+    public bool? IsChecked { get => _isChecked; set { if (SetProperty(ref _isChecked, value)) _changed(); } }
+}
+
+public sealed class KeyOption : ObservableObject
+{
+    private readonly Action<KeyOption> _selected;
+    private bool? _isChecked;
+
+    public KeyOption(string key, bool isChecked, Action<KeyOption> selected)
+    {
+        Key = key;
+        _isChecked = isChecked;
+        _selected = selected;
+    }
+
+    public string Key { get; }
+    public bool? IsChecked
+    {
+        get => _isChecked;
+        set { if (SetProperty(ref _isChecked, value) && value == true) _selected(this); }
+    }
+}
+
+public sealed class SettingsViewModel : ObservableObject
+{
+    private int _holdMs;
+    private bool? _ctrl, _alt, _shift, _win;
+    private string _key;
+    private string _status = "";
+    private string _hotkeyStatus = "";
+
+    public SettingsViewModel()
+    {
+        var s = AppServices.Settings.Current;
+        _holdMs = s.PanicHoldMs;
+        _ctrl = s.PanicKeyCtrl;
+        _alt = s.PanicKeyAlt;
+        _shift = s.PanicKeyShift;
+        _win = s.PanicKeyWin;
+        _key = s.PanicKey;
+        foreach (var (b, label) in GamepadButtonNames.All)
+            Buttons.Add(new ButtonOption(b, label, s.PanicButtons.HasFlag(b), Recheck));
+        foreach (var k in HotkeyService.Keys)
+            Keys.Add(new KeyOption(k, k == _key, OnKeySelected));
+        Recheck();
+    }
+
+    public ObservableCollection<ButtonOption> Buttons { get; } = new();
+    public ObservableCollection<KeyOption> Keys { get; } = new();
+    public ObservableCollection<string> GamepadWarnings { get; } = new();
+    public ObservableCollection<string> KeyboardWarnings { get; } = new();
+
+    public IReadOnlyList<string> KnownComboLines { get; } =
+        KnownCombos.Gamepad.Select(k => $"{k.Owner}: {k.Description}{(k.Verified ? "" : " — TODO: проверить на устройстве")}")
+            .Concat(KnownCombos.Keyboard.Select(k => $"{k.Owner}: {k.Description}{(k.Verified ? "" : " — TODO: проверить на устройстве")}"))
+            .ToList();
+
+    private GamepadButtons Combo => Buttons.Where(b => b.IsChecked == true).Aggregate(GamepadButtons.None, (a, b) => a | b.Button);
+
+    public string ComboText => $"Сочетание: {GamepadButtonNames.Format(Combo)}, удерживать {_holdMs / 1000.0:0.#} с";
+    public string KeyText => $"Клавиатура: {FormatKey()}";
+
+    public bool? Hold500 { get => _holdMs == 500; set => SetHold(value, 500); }
+    public bool? Hold1000 { get => _holdMs == 1000; set => SetHold(value, 1000); }
+    public bool? Hold2000 { get => _holdMs == 2000; set => SetHold(value, 2000); }
+
+    public bool? Ctrl { get => _ctrl; set { if (SetProperty(ref _ctrl, value)) Recheck(); } }
+    public bool? Alt { get => _alt; set { if (SetProperty(ref _alt, value)) Recheck(); } }
+    public bool? Shift { get => _shift; set { if (SetProperty(ref _shift, value)) Recheck(); } }
+    public bool? Win { get => _win; set { if (SetProperty(ref _win, value)) Recheck(); } }
+
+    public string Status { get => _status; set => SetProperty(ref _status, value); }
+
+    /// <summary>Set by MainWindow after trying RegisterHotKey.</summary>
+    public string HotkeyStatus { get => _hotkeyStatus; set => SetProperty(ref _hotkeyStatus, value); }
+
+    public void Save()
+    {
+        var s = AppServices.Settings.Current.Clone();
+        s.PanicButtons = Combo;
+        s.PanicHoldMs = _holdMs;
+        s.PanicKeyCtrl = _ctrl == true;
+        s.PanicKeyAlt = _alt == true;
+        s.PanicKeyShift = _shift == true;
+        s.PanicKeyWin = _win == true;
+        s.PanicKey = _key;
+        AppServices.Settings.Save(s);
+        AppServices.Journal.Info($"Быстрое отключение: геймпад {GamepadButtonNames.Format(s.PanicButtons)} ({s.PanicHoldMs} мс), клавиатура {FormatKey()}.");
+        Status = "Сохранено.";
+    }
+
+    public void Emergency() => AppServices.Actions.EmergencyDisable("кнопка в настройках");
+
+    private string FormatKey()
+    {
+        var parts = new List<string>();
+        if (_ctrl == true) parts.Add("Ctrl");
+        if (_alt == true) parts.Add("Alt");
+        if (_shift == true) parts.Add("Shift");
+        if (_win == true) parts.Add("Win");
+        parts.Add(_key);
+        return string.Join(" + ", parts);
+    }
+
+    private void OnKeySelected(KeyOption k)
+    {
+        _key = k.Key;
+        Recheck();
+    }
+
+    private void SetHold(bool? v, int ms)
+    {
+        if (v != true || _holdMs == ms) return;
+        _holdMs = ms;
+        OnPropertyChanged(nameof(Hold500));
+        OnPropertyChanged(nameof(Hold1000));
+        OnPropertyChanged(nameof(Hold2000));
+        Recheck();
+    }
+
+    private void Recheck()
+    {
+        GamepadWarnings.Clear();
+        foreach (var w in KnownCombos.CheckGamepad(Combo, _holdMs)) GamepadWarnings.Add(w);
+        if (GamepadWarnings.Count == 0) GamepadWarnings.Add("Известных конфликтов нет (список предположений нужно проверить на устройстве).");
+
+        KeyboardWarnings.Clear();
+        foreach (var w in KnownCombos.CheckKeyboard(_ctrl == true, _alt == true, _shift == true, _win == true, _key)) KeyboardWarnings.Add(w);
+        if (KeyboardWarnings.Count == 0) KeyboardWarnings.Add("Известных конфликтов нет. Занятость другими программами проверяется при сохранении.");
+
+        OnPropertyChanged(nameof(ComboText));
+        OnPropertyChanged(nameof(KeyText));
+        Status = "";
+    }
+}

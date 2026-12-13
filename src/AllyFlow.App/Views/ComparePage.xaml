@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="AllyFlow.App.Views.ComparePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:AllyFlow.App.ViewModels">
+
+    <ScrollViewer>
+        <StackPanel Padding="24,16" Spacing="16">
+            <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{StaticResource PageTitleStyle}" TextWrapping="Wrap" />
+
+            <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.NoGame, Mode=OneWay}">
+                <TextBlock Text="Игра не выбрана. Выберите её в библиотеке." Style="{StaticResource BodyTextStyle}" />
+                <Button Content="К библиотеке" Style="{StaticResource BigAccentButtonStyle}" Click="ToLibrary_Click" />
+            </StackPanel>
+
+            <StackPanel Spacing="16" Visibility="{x:Bind ViewModel.HasGame, Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button Content="Найти процесс игры" Click="FindProcess_Click" />
+                    <TextBlock Text="{x:Bind ViewModel.ProcessText, Mode=OneWay}" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <!-- Step 1: measure -->
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Шаг 1. Замер" Style="{StaticResource SectionTitleStyle}" />
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="Режим:" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" Width="140" />
+                            <RadioButton GroupName="cmpMode" Content="Без генерации" IsChecked="{x:Bind ViewModel.TestNone, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
+                            <RadioButton GroupName="cmpMode" Content="AFMF" IsChecked="{x:Bind ViewModel.TestAfmf, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
+                            <RadioButton GroupName="cmpMode" Content="Генерация в игре" IsChecked="{x:Bind ViewModel.TestInGame, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource CaptionTextStyle}" Visibility="{x:Bind ViewModel.IsInGameHintVisible, Mode=OneWay}"
+                                   Text="Перед замером включите FSR Frame Generation в меню игры. AFMF будет выключен: две генерации одновременно не используются." />
+                        <TextBlock Style="{StaticResource CaptionTextStyle}" Visibility="{x:Bind ViewModel.IsAfmfHintVisible, Mode=OneWay}"
+                                   Text="Перед замером выключите генерацию кадров и VSync в меню игры. Проверьте статус AFMF в оверлее AMD." />
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="Длительность:" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" Width="140" />
+                            <RadioButton GroupName="cmpDur" Content="30 с" IsChecked="{x:Bind ViewModel.Dur30, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
+                            <RadioButton GroupName="cmpDur" Content="60 с" IsChecked="{x:Bind ViewModel.Dur60, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
+                            <RadioButton GroupName="cmpDur" Content="90 с" IsChecked="{x:Bind ViewModel.Dur90, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
+                        </StackPanel>
+                        <CheckBox Content="Свернуть панель на время замера" IsChecked="{x:Bind ViewModel.MinimizeDuringRun, Mode=TwoWay}" />
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Button x:Name="StartButton" Content="(A) Начать замер" Style="{StaticResource BigAccentButtonStyle}"
+                                    IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" Click="Start_Click" />
+                            <Button Content="(B) Вернуть прежние настройки" Click="Revert_Click" />
+                            <Button Content="Отменить замер" IsEnabled="{x:Bind ViewModel.IsRunning, Mode=OneWay}" Click="Cancel_Click" />
+                        </StackPanel>
+                        <ProgressBar Value="{x:Bind ViewModel.Progress, Mode=OneWay}" Maximum="100" Height="8"
+                                     Visibility="{x:Bind ViewModel.IsRunning, Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" Style="{StaticResource BodyTextStyle}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Step 2: rate -->
+                <Border Style="{StaticResource CardStyle}" Visibility="{x:Bind ViewModel.HasRatingTarget, Mode=OneWay}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Шаг 2. Оценка" Style="{StaticResource SectionTitleStyle}" />
+                        <TextBlock Text="{x:Bind ViewModel.RatingTargetHeader, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" />
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="Шлейфы:" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" Width="140" />
+                            <RadioButton GroupName="cmpG" Content="0" IsChecked="{x:Bind ViewModel.G0, Mode=TwoWay}" />
+                            <RadioButton GroupName="cmpG" Content="1" IsChecked="{x:Bind ViewModel.G1, Mode=TwoWay}" />
+                            <RadioButton GroupName="cmpG" Content="2" IsChecked="{x:Bind ViewModel.G2, Mode=TwoWay}" />
+                            <RadioButton GroupName="cmpG" Content="3" IsChecked="{x:Bind ViewModel.G3, Mode=TwoWay}" />
+                        </StackPanel>
+                        <TextBlock Text="{x:Bind ViewModel.GhostingText, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" Margin="140,0,0,0" />
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="Отклик:" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" Width="140" />
+                            <RadioButton GroupName="cmpR" Content="0" IsChecked="{x:Bind ViewModel.R0, Mode=TwoWay}" />
+                            <RadioButton GroupName="cmpR" Content="1" IsChecked="{x:Bind ViewModel.R1, Mode=TwoWay}" />
+                            <RadioButton GroupName="cmpR" Content="2" IsChecked="{x:Bind ViewModel.R2, Mode=TwoWay}" />
+                            <RadioButton GroupName="cmpR" Content="3" IsChecked="{x:Bind ViewModel.R3, Mode=TwoWay}" />
+                        </StackPanel>
+                        <TextBlock Text="{x:Bind ViewModel.ResponsivenessText, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" Margin="140,0,0,0" />
+                        <Button Content="Сохранить оценку" Click="SaveRating_Click" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Runs -->
+                <TextBlock Text="Прогоны" Style="{StaticResource SectionTitleStyle}" />
+                <TextBlock Style="{StaticResource CaptionTextStyle}"
+                           Text="«—» — нет надёжного счётчика. Отображаемый FPS не считается умножением исходного на два." />
+                <ItemsControl ItemsSource="{x:Bind ViewModel.Runs}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RunItem">
+                            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{x:Bind Header}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{x:Bind ApplyText}" Style="{StaticResource CaptionTextStyle}" />
+                                    <ItemsControl ItemsSource="{x:Bind Metrics}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:MetricRow">
+                                                <Grid ColumnSpacing="12">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="300" />
+                                                        <ColumnDefinition Width="160" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{x:Bind Label}" FontSize="17" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind Value}" FontSize="17" FontWeight="SemiBold" />
+                                                    <TextBlock Grid.Column="2" Text="{x:Bind Source}" Style="{StaticResource CaptionTextStyle}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{x:Bind RatingText, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="12">
+                                        <Button Content="Оценить этот прогон" Click="RateRun_Click" />
+                                        <Button Content="Сохранить победителем" Style="{StaticResource BigAccentButtonStyle}" Click="Winner_Click" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

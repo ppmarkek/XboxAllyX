@@ -1,5 +1,8 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/AllyFlow.App/AllyFlow.App.csproj">
+      <Platform Project="x64" />
+    </Project>
     <Project Path="src/AllyFlow.Core/AllyFlow.Core.csproj" />
     <Project Path="src/AllyFlow.Metrics/AllyFlow.Metrics.csproj" />
   </Folder>

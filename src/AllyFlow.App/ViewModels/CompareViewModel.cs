@@ -1,0 +1,371 @@
+using System.Collections.ObjectModel;
+using AllyFlow.App.Services;
+using AllyFlow.Core.Contracts;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Dispatching;
+
+namespace AllyFlow.App.ViewModels;
+
+public sealed record MetricRow(string Label, string Value, string Source);
+
+public sealed class RunItem : ObservableObject
+{
+    private QualityRating? _rating;
+
+    public RunItem(int number, RunSummary summary, SessionApplyResult? apply)
+    {
+        Number = number;
+        Summary = summary;
+        Header = $"Прогон {number} · {Texts.Mode(summary.Mode)} · {Texts.Power(summary.Power)} · " +
+                 $"{summary.StartedAt.ToLocalTime():HH:mm} · {summary.Duration.TotalSeconds:0} с";
+        ApplyText = apply is null ? "" : "Настройки: " + Texts.ApplyResult(apply.Value);
+        Metrics = new[]
+        {
+            Row("Исходный FPS", summary.SourceFps, "к/с"),
+            Row("Время кадра, медиана", summary.FrameTimeMedianMs, "мс"),
+            Row("Время кадра, 99-й перцентиль", summary.FrameTimeP99Ms, "мс"),
+            Row("Отображаемый FPS", summary.DisplayedFps, "к/с"),
+            Row("Загрузка GPU", summary.GpuUsagePercent, "%", "0"),
+            Row("Температура GPU", summary.GpuTemperatureC, "°C", "0"),
+            Row("Мощность чипа", summary.ChipPowerW, "Вт"),
+            Row("Мощность системы", summary.SystemPowerW, "Вт"),
+        };
+    }
+
+    private static MetricRow Row(string label, MetricValue<double> v, string unit, string format = "0.0") =>
+        new(label, Texts.Metric(v, unit, format), Texts.Has(v) ? Texts.Source(v.Source) : "");
+
+    public int Number { get; }
+    public RunSummary Summary { get; }
+    public string Header { get; }
+    public string ApplyText { get; }
+    public IReadOnlyList<MetricRow> Metrics { get; }
+
+    public QualityRating? Rating
+    {
+        get => _rating;
+        set { if (SetProperty(ref _rating, value)) OnPropertyChanged(nameof(RatingText)); }
+    }
+
+    public string RatingText => Texts.Rating(Rating);
+}
+
+/// <summary>Compare wizard: A starts a measurement, B reverts the previous settings, then rate and save a winner.</summary>
+public sealed class CompareViewModel : ObservableObject
+{
+    private readonly DispatcherQueueTimer _progressTimer;
+    private GenerationMode _testMode = GenerationMode.Afmf;
+    private int _durationSec;
+    private bool _isRunning;
+    private string _status = "Выберите режим и нажмите «Начать замер».";
+    private string _processText = "";
+    private double _progress;
+    private DateTimeOffset _runStarted;
+    private CancellationTokenSource? _cts;
+    private RunItem? _ratingTarget;
+    private int _ghosting = -1;
+    private int _responsiveness = -1;
+    private bool? _minimize;
+    private int _runCounter;
+
+    public CompareViewModel(DispatcherQueue ui)
+    {
+        _durationSec = AppServices.Settings.Current.MeasurementSeconds;
+        _minimize = AppServices.Settings.Current.MinimizeDuringMeasurement;
+        _progressTimer = ui.CreateTimer();
+        _progressTimer.Interval = TimeSpan.FromMilliseconds(500);
+        _progressTimer.Tick += (_, _) => UpdateProgress();
+
+        AppServices.State.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AppState.SelectedGame)) OnGameChanged();
+            // Stop UI updates while minimized / in background; resume on return.
+            if (e.PropertyName == nameof(AppState.IsForeground))
+            {
+                if (AppServices.State.IsForeground && IsRunning) { UpdateProgress(); _progressTimer.Start(); }
+                else _progressTimer.Stop();
+            }
+        };
+    }
+
+    public ObservableCollection<RunItem> Runs { get; } = new();
+    private GameEntry? Game => AppServices.State.SelectedGame;
+
+    public string Title => Game is null ? "Сравнение режимов" : $"Сравнение режимов — {Game.DisplayName}";
+    public bool HasGame => Game is not null;
+    public bool NoGame => Game is null;
+
+    public string ProcessText { get => _processText; private set => SetProperty(ref _processText, value); }
+    public string Status { get => _status; private set => SetProperty(ref _status, value); }
+    public double Progress { get => _progress; private set => SetProperty(ref _progress, value); }
+
+    public bool IsRunning
+    {
+        get => _isRunning;
+        private set
+        {
+            if (SetProperty(ref _isRunning, value)) OnPropertyChanged(nameof(IsIdle));
+        }
+    }
+    public bool IsIdle => !IsRunning;
+
+    public bool? TestNone { get => _testMode == GenerationMode.None; set => SetTest(value, GenerationMode.None); }
+    public bool? TestAfmf { get => _testMode == GenerationMode.Afmf; set => SetTest(value, GenerationMode.Afmf); }
+    public bool? TestInGame { get => _testMode == GenerationMode.InGame; set => SetTest(value, GenerationMode.InGame); }
+    public bool IsInGameHintVisible => _testMode == GenerationMode.InGame;
+    public bool IsAfmfHintVisible => _testMode == GenerationMode.Afmf;
+
+    public bool? Dur30 { get => _durationSec == 30; set => SetDuration(value, 30); }
+    public bool? Dur60 { get => _durationSec == 60; set => SetDuration(value, 60); }
+    public bool? Dur90 { get => _durationSec == 90; set => SetDuration(value, 90); }
+
+    public bool? MinimizeDuringRun
+    {
+        get => _minimize;
+        set
+        {
+            if (!SetProperty(ref _minimize, value)) return;
+            var s = AppServices.Settings.Current.Clone();
+            s.MinimizeDuringMeasurement = value == true;
+            AppServices.Settings.Save(s);
+        }
+    }
+
+    // Rating step
+    public RunItem? RatingTarget
+    {
+        get => _ratingTarget;
+        private set
+        {
+            if (!SetProperty(ref _ratingTarget, value)) return;
+            _ghosting = value?.Rating?.Ghosting ?? -1;
+            _responsiveness = value?.Rating?.Responsiveness ?? -1;
+            OnPropertyChanged(nameof(HasRatingTarget));
+            OnPropertyChanged(nameof(RatingTargetHeader));
+            RaiseRating();
+        }
+    }
+    public bool HasRatingTarget => RatingTarget is not null;
+    public string RatingTargetHeader => RatingTarget?.Header ?? "";
+
+    public bool? G0 { get => _ghosting == 0; set => SetG(value, 0); }
+    public bool? G1 { get => _ghosting == 1; set => SetG(value, 1); }
+    public bool? G2 { get => _ghosting == 2; set => SetG(value, 2); }
+    public bool? G3 { get => _ghosting == 3; set => SetG(value, 3); }
+    public bool? R0 { get => _responsiveness == 0; set => SetR(value, 0); }
+    public bool? R1 { get => _responsiveness == 1; set => SetR(value, 1); }
+    public bool? R2 { get => _responsiveness == 2; set => SetR(value, 2); }
+    public bool? R3 { get => _responsiveness == 3; set => SetR(value, 3); }
+    public string GhostingText => Texts.Ghosting(_ghosting);
+    public string ResponsivenessText => Texts.Responsiveness(_responsiveness);
+
+    public bool FindProcess()
+    {
+        if (Game is null) { ProcessText = ""; return false; }
+        try
+        {
+            var p = WindowProcessEnumerator.FindRunning(Game.Key);
+            Game.ProcessId = p?.ProcessId;
+            ProcessText = p is null
+                ? "Игра не найдена среди запущенных окон. Запустите её и нажмите «Найти процесс игры»."
+                : $"Процесс: {p.ProcessName}.exe, PID {p.ProcessId}";
+            return p is not null;
+        }
+        catch (Exception ex)
+        {
+            ProcessText = "Ошибка поиска процесса: " + ex.Message;
+            return false;
+        }
+    }
+
+    public async Task StartAsync()
+    {
+        if (IsRunning) return;
+        var game = Game;
+        if (game is null) { Status = "Сначала выберите игру в библиотеке."; return; }
+        if (!FindProcess() || game.ProcessId is not int pid)
+        {
+            Status = "Замер невозможен: игра не запущена.";
+            return;
+        }
+
+        var state = AppServices.State;
+        if (state.ActiveSession is { } active && !string.Equals(active.Game.Key, game.Key, StringComparison.OrdinalIgnoreCase))
+        {
+            Status = $"Идёт сессия другой игры ({active.Game.DisplayName}). Сначала восстановите её настройки.";
+            return;
+        }
+
+        state.RefreshPower();
+        var power = state.CurrentPower;
+        var profile = game.GetOrCreate(power) with { Mode = _testMode };
+        var apply = AppServices.Actions.Apply(game, profile, pid);
+
+        bool canMeasure = apply switch
+        {
+            SessionApplyResult.Applied or SessionApplyResult.AlreadyInDesiredState => true,
+            // Without ADLX we can still measure modes that need AFMF off, but we cannot change anything.
+            SessionApplyResult.Unavailable => _testMode != GenerationMode.Afmf,
+            _ => false,
+        };
+        if (!canMeasure)
+        {
+            Status = "Замер не начат: " + Texts.ApplyResult(apply) + ".";
+            return;
+        }
+
+        var duration = TimeSpan.FromSeconds(_durationSec);
+        _cts = new CancellationTokenSource();
+        _runStarted = DateTimeOffset.Now;
+        IsRunning = true;
+        Progress = 0;
+        Status = $"Идёт замер «{Texts.Mode(_testMode)}» ({_durationSec} с). Пройдите повторяемый маршрут в игре.";
+        if (state.IsForeground) _progressTimer.Start();
+        if (MinimizeDuringRun == true) state.RequestMinimize();
+
+        try
+        {
+            var summary = await AppServices.Metrics.MeasureAsync(pid, duration, _testMode, power, _cts.Token);
+            var item = new RunItem(++_runCounter, summary, apply);
+            Runs.Insert(0, item);
+            RatingTarget = item;
+            Status = "Замер завершён. Оцените шлейфы и отклик, затем сохраните победителя. (B) — вернуть прежние настройки.";
+            AppServices.Journal.Info($"Замер {item.Header}: исходный FPS {Texts.Metric(summary.SourceFps, "к/с")}.");
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "Замер отменён.";
+        }
+        catch (Exception ex)
+        {
+            Status = "Замер не удался: " + ex.Message;
+            AppServices.Journal.Error("Замер не удался: " + ex.Message);
+        }
+        finally
+        {
+            _progressTimer.Stop();
+            Progress = 0;
+            IsRunning = false;
+            _cts?.Dispose();
+            _cts = null;
+        }
+    }
+
+    public void Cancel() => _cts?.Cancel();
+
+    /// <summary>B: cancel a running measurement and restore the settings that were active before.</summary>
+    public bool Revert()
+    {
+        bool hadSomething = IsRunning || AppServices.State.ActiveSession is not null;
+        Cancel();
+        if (!hadSomething) return false;
+        var r = AppServices.Actions.EndSession();
+        Status = "Возврат настроек: " + Texts.RestoreResult(r) + ".";
+        return true;
+    }
+
+    public void SaveRating()
+    {
+        if (RatingTarget is null) return;
+        if (_ghosting < 0 || _responsiveness < 0)
+        {
+            Status = "Выберите оценку шлейфов и отклика.";
+            return;
+        }
+        RatingTarget.Rating = new QualityRating(_ghosting, _responsiveness, null, DateTimeOffset.Now);
+        Status = $"Оценка сохранена для «{RatingTarget.Header}».";
+    }
+
+    public void SelectForRating(RunItem item) => RatingTarget = item;
+
+    public void SaveWinner(RunItem item)
+    {
+        var game = Game;
+        if (game is null) return;
+        if (item.Rating is null && ReferenceEquals(item, RatingTarget) && _ghosting >= 0 && _responsiveness >= 0)
+            SaveRating();
+
+        var s = item.Summary;
+        var existing = game.GetOrCreate(s.Power);
+        var runs = existing.Runs.Concat(Runs.Where(r => r.Summary.Power == s.Power).Select(r => r.Summary))
+            .DistinctBy(r => (r.StartedAt, r.Mode)).OrderBy(r => r.StartedAt).ToList();
+        var recs = existing.InGameRecommendations.Count > 0 && existing.Mode == s.Mode
+            ? existing.InGameRecommendations
+            : ProfileDefaults.DefaultsFor(s.Mode);
+        string? driver = null;
+        try { driver = AppServices.FluidMotion.SelectTargetGpu()?.DriverVersion; } catch { /* optional */ }
+
+        var winner = existing with
+        {
+            Mode = s.Mode,
+            Runs = runs,
+            Rating = item.Rating ?? existing.Rating,
+            InGameRecommendations = recs,
+            DriverVersionAtTest = driver ?? existing.DriverVersionAtTest,
+        };
+        AppServices.State.SaveProfile(game, winner);
+        AppServices.Journal.Info($"{game.DisplayName}: победитель для «{Texts.Power(s.Power)}» — {Texts.Mode(s.Mode)}.");
+        Status = $"Сохранено: «{Texts.Mode(s.Mode)}» для профиля «{Texts.Power(s.Power)}»." +
+                 (item.Rating is null ? " Оценки у прогона нет." : "");
+    }
+
+    private void OnGameChanged()
+    {
+        Cancel();
+        Runs.Clear();
+        RatingTarget = null;
+        _runCounter = 0;
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(HasGame));
+        OnPropertyChanged(nameof(NoGame));
+        FindProcess();
+    }
+
+    public void OnShown()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(HasGame));
+        OnPropertyChanged(nameof(NoGame));
+        if (!IsRunning) FindProcess();
+    }
+
+    private void UpdateProgress()
+    {
+        if (!IsRunning) return;
+        var elapsed = (DateTimeOffset.Now - _runStarted).TotalSeconds;
+        Progress = Math.Clamp(elapsed / Math.Max(1, _durationSec) * 100, 0, 100);
+    }
+
+    private void SetTest(bool? v, GenerationMode m)
+    {
+        if (v != true || _testMode == m) return;
+        _testMode = m;
+        OnPropertyChanged(nameof(TestNone));
+        OnPropertyChanged(nameof(TestAfmf));
+        OnPropertyChanged(nameof(TestInGame));
+        OnPropertyChanged(nameof(IsInGameHintVisible));
+        OnPropertyChanged(nameof(IsAfmfHintVisible));
+    }
+
+    private void SetDuration(bool? v, int sec)
+    {
+        if (v != true || _durationSec == sec) return;
+        _durationSec = sec;
+        OnPropertyChanged(nameof(Dur30));
+        OnPropertyChanged(nameof(Dur60));
+        OnPropertyChanged(nameof(Dur90));
+        var s = AppServices.Settings.Current.Clone();
+        s.MeasurementSeconds = sec;
+        AppServices.Settings.Save(s);
+    }
+
+    private void SetG(bool? v, int g) { if (v == true && _ghosting != g) { _ghosting = g; RaiseRating(); } }
+    private void SetR(bool? v, int r) { if (v == true && _responsiveness != r) { _responsiveness = r; RaiseRating(); } }
+
+    private void RaiseRating()
+    {
+        foreach (var n in new[] { nameof(G0), nameof(G1), nameof(G2), nameof(G3), nameof(R0), nameof(R1), nameof(R2), nameof(R3),
+                     nameof(GhostingText), nameof(ResponsivenessText) })
+            OnPropertyChanged(n);
+    }
+}

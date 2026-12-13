@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="AllyFlow.App.Views.JournalPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:svc="using:AllyFlow.App.Services">
+
+    <Grid Padding="24,16" ColumnSpacing="24" RowSpacing="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="5*" />
+            <ColumnDefinition Width="6*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.ColumnSpan="2" Text="Журнал и восстановление" Style="{StaticResource PageTitleStyle}" />
+
+        <ScrollViewer Grid.Row="1">
+            <StackPanel Spacing="16">
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Активная сессия" Style="{StaticResource SectionTitleStyle}" />
+                        <TextBlock Text="{x:Bind ViewModel.SessionText, Mode=OneWay}" Style="{StaticResource BodyTextStyle}" />
+                        <Button Content="Восстановить исходные настройки" Style="{StaticResource BigAccentButtonStyle}"
+                                HorizontalAlignment="Stretch" Click="Restore_Click" />
+                        <TextBlock Style="{StaticResource CaptionTextStyle}"
+                                   Text="Исходное значение возвращается, только если текущее совпадает с применённым приложением. Ваши ручные изменения и изменения Armoury Crate сохраняются." />
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Аварийное отключение" Style="{StaticResource SectionTitleStyle}" />
+                        <Button Content="Выключить AFMF сейчас" Style="{StaticResource DangerButtonStyle}"
+                                HorizontalAlignment="Stretch" Click="Emergency_Click" />
+                        <TextBlock Style="{StaticResource CaptionTextStyle}"
+                                   Text="Выключает AFMF в драйвере и завершает сессию. То же действие выполняет сочетание быстрого отключения из настроек." />
+                    </StackPanel>
+                </Border>
+
+                <Button Content="Проверить незавершённую сессию" HorizontalAlignment="Stretch" Click="Recover_Click" />
+                <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" Style="{StaticResource BodyTextStyle}" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="1" Grid.Column="1" RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TextBlock Text="Журнал" Style="{StaticResource SectionTitleStyle}" />
+            <TextBlock Grid.Row="1" Text="{x:Bind ViewModel.JournalPath}" Style="{StaticResource CaptionTextStyle}" />
+            <ListView Grid.Row="2" ItemsSource="{x:Bind ViewModel.Entries}" SelectionMode="None">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="MinHeight" Value="56" />
+                        <Setter Property="Padding" Value="12,6" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="svc:JournalEntry">
+                        <StackPanel Spacing="2">
+                            <TextBlock Style="{StaticResource CaptionTextStyle}">
+                                <Run Text="{x:Bind TimeText}" />
+                                <Run Text=" · " />
+                                <Run Text="{x:Bind LevelText}" />
+                            </TextBlock>
+                            <TextBlock Text="{x:Bind Message}" FontSize="17" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+    </Grid>
+</Page>
