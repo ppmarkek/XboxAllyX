@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using AllyFlow.App.Services;
 using AllyFlow.Core.Contracts;
 using AllyFlow.Metrics.PresentMon;
+using AllyFlow.Metrics.Stats;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Dispatching;
 
@@ -63,6 +64,7 @@ public sealed class RunItem : ObservableObject
         {
             if (!SetProperty(ref _rating, value)) return;
             OnPropertyChanged(nameof(RatingText));
+            OnPropertyChanged(nameof(Advice));
             OnPropertyChanged(nameof(GhostingValue));
             OnPropertyChanged(nameof(ResponsivenessValue));
             OnPropertyChanged(nameof(HasRating));
@@ -71,6 +73,8 @@ public sealed class RunItem : ObservableObject
     }
 
     public string RatingText => Texts.Rating(Rating);
+    public string Advice => MotionAdvice.For(Summary.Mode, Summary.SourceFps.Value,
+        Summary.FrameTimeMedianMs.Value, Summary.FrameTimeP99Ms.Value, Rating?.Ghosting, Rating?.Responsiveness);
     public bool HasRating => Rating is not null;
     public bool NoRating => Rating is null;
     public int GhostingValue => Rating?.Ghosting ?? -1;
@@ -290,7 +294,8 @@ public sealed class CompareViewModel : ObservableObject
             AddManualRun(pid, game, duration, power, apply, CaptureWarning);
             return;
         }
-        _cts = new CancellationTokenSource();
+        using var capture = new CancellationTokenSource();
+        _cts = capture;
         _runStarted = DateTimeOffset.Now;
         IsRunning = true;
         Progress = 0;
@@ -300,12 +305,18 @@ public sealed class CompareViewModel : ObservableObject
 
         try
         {
-            var summary = await AppServices.Metrics.MeasureAsync(pid, duration, _testMode, power, _cts.Token);
+            var summary = await AppServices.Metrics.MeasureAsync(pid, duration, _testMode, power, capture.Token);
+            // Cancellation can race with a result queued on the UI thread.
+            if (capture.IsCancellationRequested || !ReferenceEquals(game, Game)) return;
             var item = new RunItem(++_runCounter, summary, apply);
             Runs.Insert(0, item);
             RatingTarget = item;
             Status = "Замер завершён. Оцените шлейфы и отклик, затем сохраните победителя. Кнопка B вернёт прежние настройки.";
             AppServices.Journal.Info($"Замер {item.Header}: исходный FPS {Texts.Metric(summary.SourceFps, "к/с")}.");
+        }
+        catch (Exception) when (capture.IsCancellationRequested || !ReferenceEquals(game, Game))
+        {
+            // Cancel, Revert or OnGameChanged already set the current status.
         }
         catch (OperationCanceledException)
         {
@@ -326,13 +337,17 @@ public sealed class CompareViewModel : ObservableObject
         {
             _progressTimer.Stop();
             Progress = 0;
-            IsRunning = false;
-            _cts?.Dispose();
             _cts = null;
+            IsRunning = false;
         }
     }
 
-    public void Cancel() => _cts?.Cancel();
+    public void Cancel()
+    {
+        if (_cts is null) return;
+        Status = "Замер отменён.";
+        _cts.Cancel();
+    }
 
     private void AddManualRun(int pid, GameEntry game, TimeSpan duration, PowerSource power, SessionApplyResult apply, string reason)
     {
@@ -380,7 +395,7 @@ public sealed class CompareViewModel : ObservableObject
     public void SaveWinner(RunItem item)
     {
         var game = Game;
-        if (game is null) return;
+        if (game is null || !Runs.Contains(item)) return;
         if (item.Rating is null && ReferenceEquals(item, RatingTarget) && _ghosting >= 0 && _responsiveness >= 0)
             SaveRating();
 
@@ -398,7 +413,7 @@ public sealed class CompareViewModel : ObservableObject
         {
             Mode = s.Mode,
             Runs = runs,
-            Rating = item.Rating ?? existing.Rating,
+            Rating = item.Rating ?? (existing.Mode == s.Mode ? existing.Rating : null),
             InGameRecommendations = recs,
             DriverVersionAtTest = driver ?? existing.DriverVersionAtTest,
         };
@@ -411,6 +426,7 @@ public sealed class CompareViewModel : ObservableObject
     private void OnGameChanged()
     {
         Cancel();
+        Status = "";
         Runs.Clear();
         RatingTarget = null;
         _runCounter = 0;

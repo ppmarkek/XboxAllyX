@@ -43,11 +43,23 @@ public static class FrameStatistics
         IReadOnlyList<FrameRecord> frames, bool hasDisplayColumn, bool hasFrameTypeColumn, GenerationMode mode)
     {
         var notes = new List<string>();
-        var appTimes = frames.Where(f => !f.IsGenerated && f.FrameTimeMs is > 0)
-            .Select(f => f.FrameTimeMs!.Value).ToList();
-        int generated = frames.Count(f => f.IsGenerated);
-        var displayed = frames.Where(f => f.Displayed == true && f.DisplayMs is > 0)
-            .Select(f => f.DisplayMs!.Value).ToList();
+        var appTimes = new List<double>(frames.Count);
+        int generated = 0, displayed = 0;
+        double appMs = 0, displayMs = 0;
+        foreach (var frame in frames)
+        {
+            if (frame.IsGenerated) generated++;
+            else if (frame.FrameTimeMs is double ms && ms > 0 && double.IsFinite(ms))
+            {
+                appTimes.Add(ms);
+                appMs += ms;
+            }
+            if (frame.Displayed == true && frame.DisplayMs is double dt && dt > 0 && double.IsFinite(dt))
+            {
+                displayed++;
+                displayMs += dt;
+            }
+        }
 
         var median = MetricValue<double>.Missing;
         var p99 = MetricValue<double>.Missing;
@@ -72,7 +84,7 @@ public static class FrameStatistics
             }
             else
             {
-                sourceFps = new(1000.0 * appTimes.Count / appTimes.Sum(), MetricSource.PresentMon);
+                sourceFps = new(1000.0 * appTimes.Count / appMs, MetricSource.PresentMon);
             }
         }
 
@@ -87,16 +99,16 @@ public static class FrameStatistics
                 ? "Режим AFMF, но PresentMon не увидел кадров «AMD AFMF»: кадры драйвера не видны, отображаемый FPS не измерен."
                 : "Режим AFMF без столбца FrameType: PresentMon не видит кадры драйвера, отображаемый FPS не измерен.");
         }
-        else if (displayed.Count == 0)
+        else if (displayed == 0)
         {
             notes.Add("PresentMon не сообщил о выведенных на экран кадрах: отображаемый FPS не измерен.");
         }
         else
         {
-            displayedFps = new(1000.0 * displayed.Count / displayed.Sum(), MetricSource.PresentMon);
+            displayedFps = new(1000.0 * displayed / displayMs, MetricSource.PresentMon);
         }
 
-        return new FrameStats(appTimes.Count, generated, displayed.Count, sourceFps, median, p99, displayedFps, notes);
+        return new FrameStats(appTimes.Count, generated, displayed, sourceFps, median, p99, displayedFps, notes);
     }
 
     public static FrameStats Compute(FrameCapture capture, IReadOnlyList<FrameRecord> filtered, GenerationMode mode) =>

@@ -6,6 +6,32 @@ namespace AllyFlow.Metrics.Tests;
 
 public class StatsTests
 {
+    [Theory]
+    [InlineData(GenerationMode.None, 40, 2, 1, "TAA")]
+    [InlineData(GenerationMode.Afmf, 85, 3, 0, "без генерации")]
+    [InlineData(GenerationMode.InGame, 55, 0, 1, "отклика")]
+    [InlineData(GenerationMode.Afmf, 44, 0, 3, "FSR Quality")]
+    [InlineData(GenerationMode.Afmf, 72, 0, 3, "120 Гц")]
+    public void Advice_prioritizes_visible_artifacts(GenerationMode mode, double fps, int ghost, int response, string hint)
+        => Assert.Contains(hint, MotionAdvice.For(mode, fps, 16, 20, ghost, response));
+
+    [Fact]
+    public void Advice_distinguishes_stutters_from_missing_data()
+    {
+        Assert.Contains("лимит", MotionAdvice.For(GenerationMode.None, 60, 16, 48, null, null));
+        Assert.Contains("прицел", MotionAdvice.For(GenerationMode.Afmf, null, null, null, null, null));
+    }
+
+    [Fact]
+    public void Invalid_intervals_do_not_poison_rates()
+    {
+        FrameRecord good = new("game", 1, null, null, 20, 10, true, null);
+        var stats = FrameStatistics.Compute([good, good with { FrameTimeMs = double.PositiveInfinity,
+            DisplayMs = double.NaN }], true, false, GenerationMode.None);
+        Assert.Equal(50d, stats.SourceFps.Value);
+        Assert.Equal(100d, stats.DisplayedFps.Value);
+    }
+
     private static FrameStats Stats(string csv, GenerationMode mode, int pid = 1234)
     {
         var cap = PresentMonCsvParser.Parse(csv);

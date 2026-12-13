@@ -236,6 +236,7 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                             <TextBlock Text="{x:Bind ApplyText}" Style="{StaticResource AfTextCaption}" Visibility="{x:Bind HasApplyText}" />
+                                            <TextBlock Text="{x:Bind Advice, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextBody}" />
                                             <TextBlock Text="{x:Bind NotesText}" Style="{StaticResource AfTextCaption}" Visibility="{x:Bind HasNotes}" />
                                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource AfSpace4}"
                                                         Visibility="{x:Bind HasRating, Mode=OneWay}">
