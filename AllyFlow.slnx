@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AllyFlow.Core/AllyFlow.Core.csproj" />
+    <Project Path="src/AllyFlow.Metrics/AllyFlow.Metrics.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AllyFlow.Core.Tests/AllyFlow.Core.Tests.csproj" />
+    <Project Path="tests/AllyFlow.Metrics.Tests/AllyFlow.Metrics.Tests.csproj" />
+  </Folder>
+</Solution>
