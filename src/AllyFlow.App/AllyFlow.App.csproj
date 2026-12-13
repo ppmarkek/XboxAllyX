@@ -7,6 +7,8 @@
     <RootNamespace>AllyFlow.App</RootNamespace>
     <AssemblyName>AllyFlow.App</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>AllyFlow.ico</ApplicationIcon>
+    <Version>0.1.0-beta.2</Version>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -59,4 +61,14 @@
              Text="PresentMon-2.6.1-x64.exe not found in $(AllyFlowPresentMonDir). Frame capture will be unavailable (manual rating only). Run src\AllyFlow.Metrics\tools\fetch-presentmon.ps1 (or the root build.ps1)." />
   </Target>
 
+  <!-- Unpackaged WinUI builds emit loose XBF files that publish can omit. -->
+  <Target Name="PublishAllyFlowViews" AfterTargets="Publish">
+    <Copy SourceFiles="$(TargetDir)$(AssemblyName).pri" DestinationFolder="$(PublishDir)" />
+    <ItemGroup>
+      <ViewSource Include="App.xaml;MainWindow.xaml;Controls\**\*.xaml;Themes\**\*.xaml;Views\**\*.xaml" />
+      <CompiledView Include="@(ViewSource->'%(RelativeDir)%(Filename).xbf')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(CompiledView->'$(TargetDir)%(Identity)')"
+          DestinationFiles="@(CompiledView->'$(PublishDir)%(Identity)')" />
+  </Target>
 </Project>
