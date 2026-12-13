@@ -1,5 +1,6 @@
-using AllyFlow.Core.Contracts;
+﻿using AllyFlow.Core.Contracts;
 using AllyFlow.Core.Sessions;
+using Microsoft.UI.Dispatching;
 
 namespace AllyFlow.App.Services;
 
@@ -7,6 +8,8 @@ namespace AllyFlow.App.Services;
 /// Session operations shared by pages, the hotkey and the gamepad panic combo.
 /// Holds <see cref="AfmfWriterLock"/> while the session manager owns a session, and keeps
 /// <see cref="AppState.ActiveSession"/> in sync with the manager after every call.
+/// Ends the session automatically when the game process exits (<see cref="SessionExitWatcher"/>, 2 s poll on a
+/// thread-pool timer, so it works while the window is minimized; the end itself runs on the UI thread).
 /// </summary>
 public sealed class SessionActions
 {
@@ -17,12 +20,23 @@ public sealed class SessionActions
     private readonly AppState _state;
     private readonly JournalService _journal;
     private readonly AfmfWriterLock _writer;
+    private readonly DispatcherQueue? _ui;
+    private readonly SessionExitWatcher? _exitWatcher;
 
+    /// <summary>Must be created on the UI thread: game-exit handling is marshalled back to it.</summary>
     public SessionActions(AppState state, JournalService journal, AfmfWriterLock writer)
     {
         _state = state;
         _journal = journal;
         _writer = writer;
+        _ui = DispatcherQueue.GetForCurrentThread();
+
+        // Dev stubs keep sessions in memory only and have no process identity to check; nothing to watch there.
+        if (AppServices.Sessions is SessionManager sm)
+        {
+            _exitWatcher = new SessionExitWatcher(sm);
+            _exitWatcher.GameExited += (_, j) => OnUi(() => OnGameExited(j));
+        }
     }
 
     /// <summary>Russian reason of the last failed <see cref="Apply"/> that the result enum cannot express; null otherwise.</summary>
@@ -84,6 +98,13 @@ public sealed class SessionActions
             return SessionApplyResult.VerifyFailed;
         }
 
+        if (result == SessionApplyResult.VerifyFailed && JournalReadError() is { } readError)
+        {
+            Fail(game, readError);
+            Sync();
+            return result;
+        }
+
         _journal.Info($"Применение «{Texts.Mode(profile.Mode)}» для {game.DisplayName} (PID {processId}): {Texts.ApplyResult(result)}.");
         Sync();
         return result;
@@ -103,7 +124,9 @@ public sealed class SessionActions
             return SessionRestoreResult.Failed;
         }
 
-        if (result == SessionRestoreResult.Failed) _journal.Error("Восстановление: " + Texts.RestoreResult(result) + ".");
+        if (result == SessionRestoreResult.Failed && JournalReadError() is { } readError)
+            _journal.Error("Восстановление: " + readError);
+        else if (result == SessionRestoreResult.Failed) _journal.Error("Восстановление: " + Texts.RestoreResult(result) + ".");
         else _journal.Info("Восстановление: " + Texts.RestoreResult(result) + ".");
         Sync();
         return result;
@@ -126,8 +149,42 @@ public sealed class SessionActions
 
     public void EndSessionOnExit()
     {
+        _exitWatcher?.Dispose();
         if (AppServices.Sessions.GetActiveSession() is not null) EndSession();
         _writer.Release();
+    }
+
+    /// <summary>UI thread. The watched game exited: end its session if it is still the active one.</summary>
+    private void OnGameExited(SessionJournal exited)
+    {
+        ActiveSessionInfo? s = AppServices.Sessions.GetActiveSession();
+        if (s is null || s.ProcessId != exited.ProcessId ||
+            !string.Equals(s.GameKey, exited.GameKey, StringComparison.OrdinalIgnoreCase))
+        {
+            Sync(); // already ended or replaced by another Apply
+            return;
+        }
+
+        string name = _state.FindGame(exited.GameKey)?.DisplayName ?? exited.GameKey;
+        _journal.Info($"Игра {name} (PID {exited.ProcessId}) завершилась. Сессия завершается автоматически.");
+        SessionRestoreResult r = EndSession();
+        if (r == SessionRestoreResult.Failed)
+            _journal.Warn($"Сессию {name} не удалось завершить: журнал сессии сохранён, восстановление повторится " +
+                          "при следующем применении профиля, при выходе из Ally Flow или при следующем запуске.");
+    }
+
+    private void OnUi(Action a)
+    {
+        if (_ui is null || _ui.HasThreadAccess) a();
+        else _ui.TryEnqueue(() => a());
+    }
+
+    /// <summary>Russian message if the last journal read failed (file locked or no access), else null.</summary>
+    private static string? JournalReadError()
+    {
+        if (AppServices.Sessions is not SessionManager { LastJournalError: { } err } sm) return null;
+        return $"Файл журнала сессии не читается ({sm.JournalPath}): {err}. Журнал сохранён, AFMF не трогали. " +
+               "Закройте программу, которая держит файл (антивирус, синхронизация), и повторите.";
     }
 
     /// <summary>Updates UI state from the manager and holds the writer lock exactly while a session exists.</summary>
@@ -162,6 +219,8 @@ public sealed class SessionActions
             RecoveryResult.Restored => "исходная настройка AFMF возвращена после сбоя",
             RecoveryResult.SkippedUserChanged => "после сбоя настройку изменили вручную, оставляем как есть",
             RecoveryResult.NothingToRestore => "восстанавливать нечего",
+            RecoveryResult.Failed when sm.LastJournalError is { } err =>
+                $"файл журнала сессии не читается ({err}), журнал сохранён, повторим при следующем запуске",
             RecoveryResult.Failed => "не удалось прочитать или вернуть AFMF, повторим при следующем запуске",
             RecoveryResult.CorruptJournalDiscarded => $"журнал сессии повреждён и отложен в сторону ({sm.LastCorruptJournalBackup})",
             _ => "выполнена",

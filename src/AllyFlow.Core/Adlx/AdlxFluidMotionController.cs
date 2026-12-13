@@ -164,7 +164,23 @@ public sealed class AdlxFluidMotionController : IFluidMotionController
             if (!Ready) return false;
             bool written = Guard(() => NativeMethods.AfmfSetEnabled(gpuIndex, enabled ? 1 : 0) == AfResult.Ok, false);
             if (!written) return false;
-            return ReadEnabledCore(gpuIndex) == enabled;
+            return WaitForValue(gpuIndex, enabled);
+        }
+    }
+
+    /// <summary>Total time a write may take to show up in the read-back before it counts as a mismatch.</summary>
+    public static readonly TimeSpan VerifyTimeout = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan VerifyStep = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>The driver may apply the 3D setting asynchronously, so re-read a few times before reporting mismatch.</summary>
+    private bool WaitForValue(int gpuIndex, bool enabled)
+    {
+        long deadline = Environment.TickCount64 + (long)VerifyTimeout.TotalMilliseconds;
+        while (true)
+        {
+            if (ReadEnabledCore(gpuIndex) == enabled) return true;
+            if (!Ready || Environment.TickCount64 >= deadline) return false;
+            Thread.Sleep(VerifyStep);
         }
     }
 

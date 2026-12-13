@@ -13,6 +13,9 @@ public sealed class SessionManagerTests : IDisposable
 
     private readonly TempDir _dir = new();
     private readonly HashSet<int> _alive = [GamePid];
+    private readonly Dictionary<int, DateTimeOffset> _starts = [];
+    private readonly Dictionary<int, string> _images = [];
+    private DateTimeOffset? _boot;
     private readonly FixedTime _time = new(new DateTimeOffset(2025, 10, 20, 12, 0, 0, TimeSpan.Zero));
 
     private string JournalPath => _dir.File("session-journal.json");
@@ -21,7 +24,11 @@ public sealed class SessionManagerTests : IDisposable
     {
         JournalPath = JournalPath,
         TimeProvider = _time,
-        ProcessProbe = new DelegateProcessProbe(pid => _alive.Contains(pid)),
+        ProcessProbe = new DelegateProcessProbe(
+            pid => _alive.Contains(pid),
+            pid => _starts.TryGetValue(pid, out var s) ? s : null,
+            pid => _images.GetValueOrDefault(pid),
+            () => _boot),
     });
 
     public void Dispose() => _dir.Dispose();
@@ -322,9 +329,65 @@ public sealed class SessionManagerTests : IDisposable
 
         Assert.Equal(SessionApplyResult.VerifyFailed, sm.Apply(Profiles.Make(), GamePid));
         Assert.False(fake.PeekEnabled(Amd));
-        Assert.Null(sm.ActiveSession); // nothing changed, nothing to restore
+        // The write may still land later, so the journal is kept even though the value equals the original.
+        Assert.NotNull(sm.ActiveSession);
+        Assert.True(File.Exists(JournalPath));
+
+        // It never landed: the restore rule sees the original value and writes nothing.
+        int sets = fake.SetCallCount;
+        Assert.Equal(SessionRestoreResult.SkippedUserChanged, sm.EndSession());
+        Assert.Equal(sets, fake.SetCallCount);
+        Assert.False(fake.PeekEnabled(Amd));
         Assert.False(File.Exists(JournalPath));
-        Assert.Equal(SessionRestoreResult.NothingToRestore, sm.EndSession());
+    }
+
+    [Fact]
+    public void Verify_failure_then_write_lands_late_is_restored_on_end()
+    {
+        var fake = new FakeFluidMotionController(afmfInitiallyEnabled: false) { WritesDoNotStick = true };
+        var sm = Create(fake);
+        Assert.Equal(SessionApplyResult.VerifyFailed, sm.Apply(Profiles.Make(), GamePid));
+
+        fake.SimulateExternalChange(Amd, true); // the driver applied the write after the read-back
+        fake.WritesDoNotStick = false;
+
+        Assert.Equal(SessionRestoreResult.Restored, sm.EndSession());
+        Assert.False(fake.PeekEnabled(Amd));
+    }
+
+    [Fact]
+    public void Verify_failure_when_set_reports_error_but_write_lands_survives_crash()
+    {
+        var fake = new FakeFluidMotionController(afmfInitiallyEnabled: false) { FailWrites = true };
+        Assert.Equal(SessionApplyResult.VerifyFailed, Create(fake).Apply(Profiles.Make(), GamePid));
+        Assert.True(File.Exists(JournalPath));
+
+        fake.SimulateExternalChange(Amd, true); // write landed despite the error; then the app crashed
+        fake.FailWrites = false;
+        _alive.Remove(GamePid);
+
+        var sm2 = Create(fake);
+        sm2.RecoverUnfinishedSession();
+        Assert.Equal(RecoveryResult.Restored, sm2.LastRecoveryResult);
+        Assert.False(fake.PeekEnabled(Amd));
+    }
+
+    [Fact]
+    public void Verify_failure_on_reapply_back_to_original_still_restores_our_earlier_value()
+    {
+        var fake = new FakeFluidMotionController(afmfInitiallyEnabled: false);
+        var sm = Create(fake);
+        Assert.Equal(SessionApplyResult.Applied, sm.Apply(Profiles.Make(), GamePid)); // false -> true
+        fake.WritesDoNotStick = true;
+
+        Assert.Equal(SessionApplyResult.VerifyFailed, sm.Apply(Profiles.Make(mode: GenerationMode.None), GamePid));
+        Assert.True(fake.PeekEnabled(Amd));
+        Assert.True(sm.ActiveSession!.PlannedValue);
+        Assert.False(sm.ActiveSession.OriginalValue);
+
+        fake.WritesDoNotStick = false;
+        Assert.Equal(SessionRestoreResult.Restored, sm.EndSession());
+        Assert.False(fake.PeekEnabled(Amd));
     }
 
     [Fact]

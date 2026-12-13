@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using AllyFlow.Core.Contracts;
 using AllyFlow.Core.Storage;
 
@@ -25,7 +25,7 @@ public enum RecoveryResult
     SkippedUserChanged,
     /// <summary>Journal recorded no change (original == planned).</summary>
     NothingToRestore,
-    /// <summary>Could not read/write AFMF. Journal is kept so a later start can retry.</summary>
+    /// <summary>Could not read/write AFMF or read the journal file. Journal is kept so a later start can retry.</summary>
     Failed,
     /// <summary>Journal file was unreadable; it was moved aside and ignored.</summary>
     CorruptJournalDiscarded,
@@ -38,14 +38,17 @@ public sealed record DiagnosticsSuggestion(string? GameKey, string? PreviousDriv
 /// PLAN.md stage 3. Lifecycle per game session:
 /// <list type="number">
 /// <item>Apply: refuse if a different managed game is still running; read current value; write journal
-///   {original, planned, GPU, game, pid, driver, time} to disk with flush; set; verify by re-read.</item>
+///   {original, planned, GPU, game, pid, process identity, boot time, driver, time} to disk with flush; set; verify
+///   by re-read. A failed verify never deletes the journal: the write may still land later.</item>
 /// <item>EndSession: restore original only if the current value still equals what we applied, otherwise keep
 ///   the user's (or Armoury Crate's) value.</item>
 /// <item>RecoverUnfinishedSession (app start): if a journal exists and its game is dead, same restore rule.</item>
 /// </list>
 /// The journal also serves as the cross-game lock: while it exists and its game runs, no other game may change the
-/// global setting. Thread-safe. <see cref="Apply"/> throws <see cref="IOException"/> if the journal cannot be written;
-/// in that case nothing is changed.
+/// global setting. Whether the game runs is decided by <see cref="ProcessLiveness"/>. Thread-safe.
+/// <see cref="Apply"/> throws <see cref="IOException"/> if the journal cannot be written; in that case nothing is
+/// changed. If an existing journal file cannot be read (locked, no access), every operation refuses and keeps it;
+/// see <see cref="LastJournalError"/>.
 /// </summary>
 public sealed class SessionManager : ISessionManager
 {
@@ -53,6 +56,8 @@ public sealed class SessionManager : ISessionManager
     private readonly SessionManagerOptions _options;
     private readonly Lock _lock = new();
     private SessionJournal? _active;
+
+    private enum JournalLoad { None, Ok, Corrupt, Unreadable }
 
     public SessionManager(IFluidMotionController controller, SessionManagerOptions? options = null)
     {
@@ -73,6 +78,12 @@ public sealed class SessionManager : ISessionManager
     /// <summary>Path of the last corrupt journal moved aside, if any.</summary>
     public string? LastCorruptJournalBackup { get; private set; }
 
+    /// <summary>
+    /// Message of the last I/O error while reading the journal file (the operation was refused and the file kept), or
+    /// null if the last read succeeded.
+    /// </summary>
+    public string? LastJournalError { get; private set; }
+
     /// <summary>Set when the driver changed since a profile test or since a crashed session. UI should suggest diagnostics.</summary>
     public DiagnosticsSuggestion? PendingDiagnosticsSuggestion { get; private set; }
     public bool DiagnosticsRecommended => PendingDiagnosticsSuggestion is not null;
@@ -84,6 +95,9 @@ public sealed class SessionManager : ISessionManager
         !string.IsNullOrWhiteSpace(profile.DriverVersionAtTest) &&
         !string.Equals(profile.DriverVersionAtTest.Trim(), gpu.DriverVersion.Trim(), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>True if the game of <paramref name="journal"/> is still the process running under its PID.</summary>
+    public bool IsSessionGameRunning(SessionJournal journal) => ProcessLiveness.IsAlive(journal, _options.ProcessProbe);
+
     // ------------------------------------------------------------------ ISessionManager
 
     public void RecoverUnfinishedSession()
@@ -91,17 +105,22 @@ public sealed class SessionManager : ISessionManager
         DiagnosticsSuggestion? suggestion = null;
         lock (_lock)
         {
-            SessionJournal? j = LoadJournal(out bool corrupt);
+            SessionJournal? j = LoadJournal(out JournalLoad load);
             if (j is null)
             {
                 _active = null;
-                LastRecoveryResult = corrupt ? RecoveryResult.CorruptJournalDiscarded : RecoveryResult.NoJournal;
+                LastRecoveryResult = load switch
+                {
+                    JournalLoad.Corrupt => RecoveryResult.CorruptJournalDiscarded,
+                    JournalLoad.Unreadable => RecoveryResult.Failed,
+                    _ => RecoveryResult.NoJournal,
+                };
                 return;
             }
 
             suggestion = CheckJournalDriver(j);
 
-            if (_options.ProcessProbe.IsAlive(j.ProcessId, j.ProcessStartTime))
+            if (IsSessionGameRunning(j))
             {
                 _active = j;
                 LastRecoveryResult = RecoveryResult.AdoptedRunningSession;
@@ -140,7 +159,9 @@ public sealed class SessionManager : ISessionManager
     {
         lock (_lock)
         {
-            SessionJournal? j = _active ?? LoadJournal(out _);
+            JournalLoad load = JournalLoad.Ok;
+            SessionJournal? j = _active ?? LoadJournal(out load);
+            if (load == JournalLoad.Unreadable) return SessionRestoreResult.Failed; // keep the file, retry later
             if (j is null) return SessionRestoreResult.NothingToRestore;
             SessionRestoreResult r = RestoreCore(j);
             if (r == SessionRestoreResult.Failed) _active = j; // keep journal: recovery retries on next start
@@ -162,12 +183,16 @@ public sealed class SessionManager : ISessionManager
         }
     }
 
-    /// <summary>Turns AFMF off on the session GPU (and the target GPU) and ends the session. False if the write failed.</summary>
+    /// <summary>
+    /// Turns AFMF off on the session GPU (and the target GPU) and ends the session. False if the write failed.
+    /// If the journal file exists but cannot be read, AFMF is still turned off on the target GPU, but the journal is kept.
+    /// </summary>
     public bool TryEmergencyDisable()
     {
         lock (_lock)
         {
-            SessionJournal? j = _active ?? LoadJournal(out _);
+            JournalLoad load = JournalLoad.Ok;
+            SessionJournal? j = _active ?? LoadJournal(out load);
             if (!_controller.IsAvailable) return false;
 
             var targets = new List<GpuInfo>();
@@ -182,7 +207,7 @@ public sealed class SessionManager : ISessionManager
                 ok &= _controller.TrySetAfmfEnabled(g.Index, false);
             }
 
-            if (ok) Close();
+            if (ok && load != JournalLoad.Unreadable) Close();
             return ok;
         }
     }
@@ -191,29 +216,34 @@ public sealed class SessionManager : ISessionManager
 
     private SessionApplyResult ApplyCore(GameProfile profile, int pid, ref DiagnosticsSuggestion? suggestion)
     {
-        bool? carriedOriginal = null;
-        DateTimeOffset? carriedStart = null;
-        DateTimeOffset? carriedSessionStart = null;
+        SessionJournal? carried = null; // set when this Apply continues the existing session of the same game process
 
-        SessionJournal? existing = _active ?? LoadJournal(out _);
+        JournalLoad load = JournalLoad.Ok;
+        SessionJournal? existing = _active ?? LoadJournal(out load);
+        if (load == JournalLoad.Unreadable)
+        {
+            // Cannot tell whether another session owns AFMF or what its original value was. Refuse and keep the file.
+            return SessionApplyResult.VerifyFailed;
+        }
+
         if (existing is not null)
         {
-            bool sameSession = existing.ProcessId == pid &&
+            bool alive = IsSessionGameRunning(existing);
+            bool sameSession = alive && existing.ProcessId == pid &&
                                string.Equals(existing.GameKey, profile.Game.Key, StringComparison.OrdinalIgnoreCase);
             if (sameSession)
             {
-                // Re-apply within the same game session: keep the user's original value.
-                carriedOriginal = existing.OriginalValue;
-                carriedStart = existing.ProcessStartTime;
-                carriedSessionStart = existing.StartedAt ?? existing.Timestamp;
+                // Re-apply within the same game session (same PID, game and process identity): keep the user's original.
+                carried = existing;
             }
-            else if (_options.ProcessProbe.IsAlive(existing.ProcessId, existing.ProcessStartTime))
+            else if (alive)
             {
                 return SessionApplyResult.AnotherSessionActive;
             }
             else
             {
-                // Stale session (game exited without EndSession). Close it with the normal restore rule first.
+                // Stale session (game exited without EndSession, or the PID now belongs to a new process).
+                // Close it with the normal restore rule first.
                 SessionRestoreResult r = RestoreCore(existing);
                 if (r == SessionRestoreResult.Failed)
                 {
@@ -225,8 +255,8 @@ public sealed class SessionManager : ISessionManager
         }
 
         if (!_controller.IsAvailable) return SessionApplyResult.Unavailable;
-        GpuInfo? gpu = existing is not null && carriedOriginal is not null
-            ? ResolveGpu(existing) ?? _controller.SelectTargetGpu()
+        GpuInfo? gpu = carried is not null
+            ? ResolveGpu(carried) ?? _controller.SelectTargetGpu()
             : _controller.SelectTargetGpu();
         if (gpu is null) return SessionApplyResult.Unavailable;
 
@@ -246,10 +276,12 @@ public sealed class SessionManager : ISessionManager
         bool? current = _controller.IsAfmfEnabled(gpu.Index);
         if (current is null) return SessionApplyResult.Unavailable;
 
-        bool original = carriedOriginal ?? current.Value;
+        bool original = carried?.OriginalValue ?? current.Value;
         DateTimeOffset now = _options.TimeProvider.GetUtcNow();
+        ProcessObservation? seen = _options.ProcessProbe.Observe(pid);
         var journal = new SessionJournal
         {
+            Version = SessionJournal.CurrentVersion,
             OriginalValue = original,
             PlannedValue = planned,
             GpuIndex = gpu.Index,
@@ -259,9 +291,11 @@ public sealed class SessionManager : ISessionManager
             DriverVersion = gpu.DriverVersion,
             GameKey = profile.Game.Key,
             ProcessId = pid,
-            ProcessStartTime = carriedStart ?? _options.ProcessProbe.GetStartTime(pid),
+            ProcessStartTime = carried?.ProcessStartTime ?? seen?.StartTime,
+            ProcessImageName = carried?.ProcessImageName ?? seen?.ImageName,
+            BootTime = _options.ProcessProbe.GetBootTime(),
             Timestamp = now,
-            StartedAt = carriedSessionStart ?? now,
+            StartedAt = carried is not null ? carried.StartedAt ?? carried.Timestamp : now,
         };
 
         // Journal first (throws on I/O failure, before anything is changed).
@@ -274,18 +308,23 @@ public sealed class SessionManager : ISessionManager
         bool? reread = _controller.IsAfmfEnabled(gpu.Index);
         if (written && reread == planned) return SessionApplyResult.Applied;
 
-        // Verify failed. Make the journal describe what is actually set now.
-        if (reread == original)
+        // Verify failed. The read-back may be stale, or the write may land later even though the driver reported an
+        // error, so the journal is NEVER deleted here. It must make the restore rule put the original back whenever the
+        // value ends up different from it: planned = !original. If the value stays at the original, the later restore
+        // yields SkippedUserChanged and closes the journal without writing.
+        // planned == original only for a re-apply that tried to move back to the original; then the value we set
+        // earlier (!original) may still be in place.
+        if (journal.PlannedValue == journal.OriginalValue)
         {
-            Close(); // state equals the user's original: nothing to restore later
-        }
-        else if (reread is bool actual && actual != journal.PlannedValue)
-        {
-            var fixedUp = journal with { PlannedValue = actual };
-            WriteJournal(fixedUp);
+            var fixedUp = journal with { PlannedValue = !journal.OriginalValue };
             _active = fixedUp;
+            try { WriteJournal(fixedUp); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // In-memory state is correct for EndSession in this run. The file says "nothing to restore", which only
+                // matters if the app also crashes before EndSession.
+            }
         }
-        // reread == null: unknown state, keep journal so EndSession/recovery can act once readable.
         return SessionApplyResult.VerifyFailed;
     }
 
@@ -340,18 +379,35 @@ public sealed class SessionManager : ISessionManager
 
     // ------------------------------------------------------------------ journal I/O
 
-    private SessionJournal? LoadJournal(out bool corrupt)
+    private SessionJournal? LoadJournal(out JournalLoad load)
     {
-        corrupt = false;
+        load = JournalLoad.None;
+        LastJournalError = null;
         if (!File.Exists(JournalPath)) return null;
+        byte[] bytes;
         try
         {
-            var j = JsonSerializer.Deserialize(File.ReadAllBytes(JournalPath), AllyFlowJsonContext.Default.SessionJournal);
-            if (j is not null && !string.IsNullOrEmpty(j.GameKey)) return j;
+            bytes = File.ReadAllBytes(JournalPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Locked by another program or no access. Never treat as "no journal" and never move it aside.
+            load = JournalLoad.Unreadable;
+            LastJournalError = ex.Message;
+            return null;
+        }
+        try
+        {
+            var j = JsonSerializer.Deserialize(bytes, AllyFlowJsonContext.Default.SessionJournal);
+            if (j is not null && !string.IsNullOrEmpty(j.GameKey))
+            {
+                load = JournalLoad.Ok;
+                return j;
+            }
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException) { }
 
-        corrupt = true;
+        load = JournalLoad.Corrupt;
         LastCorruptJournalBackup = AtomicFile.BackupCorrupt(JournalPath, _options.TimeProvider.GetUtcNow());
         return null;
     }
@@ -372,3 +428,4 @@ public sealed class SessionManager : ISessionManager
         }
     }
 }
+
