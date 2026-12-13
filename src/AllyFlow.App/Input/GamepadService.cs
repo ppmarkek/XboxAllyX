@@ -4,7 +4,7 @@ using Microsoft.UI.Dispatching;
 
 namespace AllyFlow.App.Input;
 
-public enum GamepadAction { Up, Down, Left, Right, Accept, Back, PrevTab, NextTab }
+public enum GamepadAction { Up, Down, Left, Right, Accept, Back, PrevTab, NextTab, X, Y }
 
 public enum GamepadPollMode
 {
@@ -171,6 +171,8 @@ public sealed class GamepadService : IDisposable
         var pressed = b & ~_prev;
         if (pressed.HasFlag(GamepadButtons.A)) Raise(GamepadAction.Accept);
         if (pressed.HasFlag(GamepadButtons.B)) Raise(GamepadAction.Back);
+        if (pressed.HasFlag(GamepadButtons.X)) Raise(GamepadAction.X);
+        if (pressed.HasFlag(GamepadButtons.Y)) Raise(GamepadAction.Y);
         if (pressed.HasFlag(GamepadButtons.LB)) Raise(GamepadAction.PrevTab);
         if (pressed.HasFlag(GamepadButtons.RB)) Raise(GamepadAction.NextTab);
     }

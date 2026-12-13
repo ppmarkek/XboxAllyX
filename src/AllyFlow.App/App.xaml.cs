@@ -16,6 +16,8 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        // One focus look for the whole app: light outer ring + ground-colored gap (docs/design/console-ui.md §6).
+        FocusVisualKind = FocusVisualKind.HighVisibility;
         UnhandledException += (_, e) =>
         {
             AppServices.Journal?.Error($"Необработанная ошибка: {e.Exception.GetType().Name}: {e.Message}");

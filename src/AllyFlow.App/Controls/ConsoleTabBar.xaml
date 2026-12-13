@@ -11,17 +11,20 @@
           Padding="{StaticResource AfTopBarPadding}"
           Background="{ThemeResource AfGroundBrush}"
           ColumnSpacing="{StaticResource AfSpace5}">
+        <!-- Brand and trailing status take what they need; the tabs center in the rest, so a long session name
+             never slides under them. -->
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
         <TextBlock x:Name="BrandBlock" Text="Ally Flow" Style="{StaticResource AfTextLabel}"
                    FontFamily="{StaticResource AfFontDisplay}" FontSize="18"
                    Foreground="{ThemeResource AfTextSecondaryBrush}" />
 
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AfSpace2}" VerticalAlignment="Center">
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AfSpace2}" VerticalAlignment="Center"
+                    HorizontalAlignment="Center">
             <Button x:Name="PrevButton" Style="{StaticResource AfHintButtonStyle}" Padding="8,0" Click="Prev_Click"
                     AutomationProperties.Name="Предыдущая вкладка (LB)">
                 <ctl:GlyphCap ButtonName="LB" />

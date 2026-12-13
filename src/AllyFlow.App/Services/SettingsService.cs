@@ -20,6 +20,14 @@ public sealed class AppSettings
     public bool MinimizeDuringMeasurement { get; set; } = true;
     public int MeasurementSeconds { get; set; } = 60;
 
+    // «Интерфейс» section.
+    /// <summary>WinUI element sounds (focus clicks). Off by default: the game may be audible behind the panel.</summary>
+    public bool UiSounds { get; set; }
+    /// <summary>In-app reduce motion, on top of the Windows «Animation effects» setting.</summary>
+    public bool ReduceMotion { get; set; }
+    /// <summary>Controller hints on the bottom bar.</summary>
+    public bool ShowButtonHints { get; set; } = true;
+
     public AppSettings Clone() => (AppSettings)MemberwiseClone();
 }
 

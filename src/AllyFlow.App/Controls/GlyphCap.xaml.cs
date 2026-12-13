@@ -15,7 +15,7 @@ public sealed partial class GlyphCap : UserControl
         Update();
     }
 
-    /// <summary>Controller button name: A, B, X, Y, LB, RB, LT, RT, View, Menu, L3, R3.</summary>
+    /// <summary>Controller button name: A, B, X, Y, LB, RB, LT, RT, View, Menu, L3, R3, Up, Down, Left, Right (D-pad).</summary>
     public string ButtonName
     {
         get => (string)GetValue(ButtonNameProperty);
@@ -32,6 +32,10 @@ public sealed partial class GlyphCap : UserControl
         {
             "menu" => "\uE700",
             "view" => "\uE8C8",
+            "up" => "\uE74A",
+            "down" => "\uE74B",
+            "left" => "\uE72B",
+            "right" => "\uE72A",
             _ => null,
         };
 

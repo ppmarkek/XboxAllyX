@@ -134,9 +134,11 @@ public sealed partial class RatingSelector : UserControl
             var word = new TextBlock
             {
                 Text = labels[i],
-                FontSize = 14,
+                FontSize = 16,
+                LineHeight = 20,
+                MaxLines = 2,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                TextWrapping = TextWrapping.NoWrap,
+                TextWrapping = TextWrapping.WrapWholeWords,
                 Foreground = ThemeLookup.Brush("AfTextSecondaryBrush", 0xFFA9B0BD),
             };
 

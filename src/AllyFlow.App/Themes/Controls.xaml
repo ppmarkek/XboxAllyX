@@ -392,4 +392,84 @@
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="IsTabStop" Value="False" />
     </Style>
+
+    <!-- Full-width list row (running windows, journal-style lists): left-aligned two-line content, 72 epx. -->
+    <Style x:Key="AfListRowButtonStyle" TargetType="Button" BasedOn="{StaticResource AfButtonBaseStyle}">
+        <Setter Property="Background" Value="{ThemeResource AfSurfaceRaisedBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource AfTextBrush}" />
+        <Setter Property="FontWeight" Value="Normal" />
+        <Setter Property="MinHeight" Value="72" />
+        <Setter Property="Padding" Value="20,10" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+
+    <!-- Settings section list: 64 epx rows; the chosen one gets the subtle accent fill and a short accent indicator. -->
+    <Style x:Key="AfSectionRowStyle" TargetType="RadioButton">
+        <Setter Property="MinHeight" Value="64" />
+        <Setter Property="Padding" Value="20,0,16,0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{ThemeResource AfTextSecondaryBrush}" />
+        <Setter Property="FontFamily" Value="{StaticResource AfFontText}" />
+        <Setter Property="FontSize" Value="{StaticResource AfFontSizeBodyLarge}" />
+        <Setter Property="CornerRadius" Value="{StaticResource AfRadiusControl}" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource AfFocusRingBrush}" />
+        <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource AfFocusGapBrush}" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="{StaticResource AfFocusPrimaryThickness}" />
+        <Setter Property="FocusVisualSecondaryThickness" Value="{StaticResource AfFocusSecondaryThickness}" />
+        <Setter Property="FocusVisualMargin" Value="{StaticResource AfFocusMargin}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid x:Name="Root" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Veil.Background" Value="{ThemeResource AfStateVeilHoverBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Veil.Background" Value="{ThemeResource AfStateVeilPressedBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Opacity" Value="0.4" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="CheckStates">
+                                <VisualState x:Name="Checked">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource AfAccentSubtleBrush}" />
+                                        <Setter Target="Indicator.Opacity" Value="1" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AfTextBrush}" />
+                                        <Setter Target="ContentPresenter.FontWeight" Value="SemiBold" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Unchecked" />
+                                <VisualState x:Name="Indeterminate" />
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Border x:Name="Veil" Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}" />
+                        <Rectangle x:Name="Indicator" Width="4" Height="24" RadiusX="2" RadiusY="2" Margin="8,0,0,0"
+                                   Fill="{ThemeResource AfAccentBrush}" Opacity="0"
+                                   HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        <ContentPresenter x:Name="ContentPresenter"
+                                          Margin="{TemplateBinding Padding}"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          Foreground="{TemplateBinding Foreground}"
+                                          HorizontalAlignment="Left" VerticalAlignment="Center"
+                                          AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

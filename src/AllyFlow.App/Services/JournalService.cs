@@ -12,6 +12,14 @@ public sealed record JournalEntry(DateTimeOffset At, string Level, string Messag
         "error" => "Ошибка",
         _ => "Инфо",
     };
+
+    /// <summary>Segoe Fluent glyph per level: info circle, warning triangle, error badge — shape differs, not only color.</summary>
+    public string LevelGlyph => Level switch
+    {
+        "warn" => "\uE7BA",
+        "error" => "\uEA39",
+        _ => "\uE946",
+    };
 }
 
 /// <summary>User-facing journal of app actions. Kept in memory and appended to a local text file.</summary>

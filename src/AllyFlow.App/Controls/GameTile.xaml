@@ -10,7 +10,8 @@
     <Button x:Name="TileButton" Style="{StaticResource AfTileButtonStyle}" Click="TileButton_Click">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="{StaticResource AfTileArtHeight}" />
+                <!-- GridLength cannot take the x:Double token; keep in sync with AfTileArtHeight (158). -->
+                <RowDefinition Height="158" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 

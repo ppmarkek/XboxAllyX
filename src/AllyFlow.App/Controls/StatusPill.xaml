@@ -14,7 +14,7 @@
                         <Setter Target="Root.Background" Value="{ThemeResource AfStateUnavailableBackgroundBrush}" />
                         <Setter Target="Icon.Foreground" Value="{ThemeResource AfStateUnavailableBrush}" />
                         <Setter Target="Label.Foreground" Value="{ThemeResource AfStateUnavailableBrush}" />
-                        <Setter Target="Icon.Glyph" Value="&#xF140;" />
+                        <Setter Target="Icon.Glyph" Value="&#xE733;" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="Off">
@@ -30,7 +30,7 @@
                         <Setter Target="Root.Background" Value="{ThemeResource AfStateUnconfirmedBackgroundBrush}" />
                         <Setter Target="Icon.Foreground" Value="{ThemeResource AfStateUnconfirmedBrush}" />
                         <Setter Target="Label.Foreground" Value="{ThemeResource AfStateUnconfirmedBrush}" />
-                        <Setter Target="Icon.Glyph" Value="&#xF142;" />
+                        <Setter Target="Icon.Glyph" Value="&#xE9CE;" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="Working">
@@ -38,7 +38,7 @@
                         <Setter Target="Root.Background" Value="{ThemeResource AfStateWorkingBackgroundBrush}" />
                         <Setter Target="Icon.Foreground" Value="{ThemeResource AfStateWorkingBrush}" />
                         <Setter Target="Label.Foreground" Value="{ThemeResource AfStateWorkingBrush}" />
-                        <Setter Target="Icon.Glyph" Value="&#xF13E;" />
+                        <Setter Target="Icon.Glyph" Value="&#xE930;" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>

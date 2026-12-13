@@ -1,6 +1,8 @@
+using AllyFlow.App.Controls;
 using AllyFlow.App.Input;
 using AllyFlow.App.Services;
 using AllyFlow.App.Views;
+using AllyFlow.Core.Contracts;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -9,33 +11,31 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Navigation;
 using Windows.System;
 
 namespace AllyFlow.App;
 
-/// <summary>Pages that want to handle B / Escape themselves.</summary>
-public interface IBackHandler
-{
-    bool HandleBack();
-}
-
 public sealed partial class MainWindow : Window
 {
-    private static readonly (string Tag, Type Page)[] Tabs =
+    // Short names (docs/design/console-ui.md §11): full ones take ~1000 of 1216 epx and push out the session capsule.
+    private static readonly (string Tag, string Title, Type Page)[] Pages =
     {
-        ("library", typeof(LibraryPage)),
-        ("card", typeof(GameCardPage)),
-        ("compare", typeof(ComparePage)),
-        ("journal", typeof(JournalPage)),
-        ("settings", typeof(SettingsPage)),
+        ("library", "Библиотека", typeof(LibraryPage)),
+        ("card", "Игра", typeof(GameCardPage)),
+        ("compare", "Сравнение", typeof(ComparePage)),
+        ("journal", "Журнал", typeof(JournalPage)),
+        ("settings", "Настройки", typeof(SettingsPage)),
     };
 
     private readonly GamepadService _gamepad;
     private HotkeyService? _hotkey;
+    private IConsolePage? _page;
     private string _currentTag = "";
     private bool _focusPageOnNavigate;
     private bool _isMinimized;
     private bool _isActive = true;
+    private bool _showHints = true;
 
     public MainWindow()
     {
@@ -56,8 +56,8 @@ public sealed partial class MainWindow : Window
         _hotkey = new HotkeyService(hwnd);
         _hotkey.Pressed += () => DispatcherQueue.TryEnqueue(() => AppServices.Actions.EmergencyDisable("сочетание клавиш"));
 
-        AppServices.Settings.Changed += ApplyInputSettings;
-        ApplyInputSettings(AppServices.Settings.Current);
+        AppServices.Settings.Changed += ApplySettings;
+        ApplySettings(AppServices.Settings.Current);
 
         AppServices.State.NavigateRequested += tag => Navigate(tag, focusPage: true);
         AppServices.State.MinimizeRequested += Minimize;
@@ -72,65 +72,113 @@ public sealed partial class MainWindow : Window
             {
                 UpdateNotice();
             }
+            else if (e.PropertyName == nameof(AppState.CurrentPower))
+            {
+                UpdatePower();
+            }
         };
         NoticeBar.Closed += (_, _) => AppServices.State.DismissNotice();
         UpdateSessionBadge();
+        UpdatePower();
         UpdateNotice();
 
-        Nav.SelectedItem = Nav.MenuItems[0];
+        TabBar.Tabs = Pages.Select(p => new ConsoleTab(p.Title, p.Tag)).ToList();
+        _focusPageOnNavigate = true;
+        TabBar.SelectedIndex = 0;
     }
 
     // ---------------- Navigation ----------------
 
-    private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    private void TabBar_SelectionChanged(object? sender, int index)
     {
-        if (args.SelectedItem is NavigationViewItem { Tag: string tag }) ShowPage(tag);
+        if (index < 0 || index >= Pages.Length) return;
+        _focusPageOnNavigate = true;
+        ShowPage(Pages[index].Tag);
     }
 
     private void Navigate(string tag, bool focusPage)
     {
         _focusPageOnNavigate = focusPage;
-        var item = Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (string)i.Tag == tag);
-        if (item is null) return;
-        if (ReferenceEquals(Nav.SelectedItem, item)) { ShowPage(tag); return; }
-        Nav.SelectedItem = item;
+        if (TabBar.SelectedTab?.Tag == tag) { ShowPage(tag); return; }
+        TabBar.SelectByTag(tag); // → TabBar_SelectionChanged → ShowPage
     }
 
     private void ShowPage(string tag)
     {
-        var page = Tabs.FirstOrDefault(t => t.Tag == tag).Page;
+        var page = Pages.FirstOrDefault(t => t.Tag == tag).Page;
         if (page is null) return;
         if (tag != _currentTag)
         {
             _currentTag = tag;
-            ContentFrame.Navigate(page, null, new SuppressNavigationTransitionInfo());
+            NavigationTransitionInfo transition = MotionPolicy.AnimationsEnabled
+                ? new EntranceNavigationTransitionInfo()
+                : new SuppressNavigationTransitionInfo();
+            ContentFrame.Navigate(page, null, transition);
             ContentFrame.BackStack.Clear();
+            return; // focus is placed in ContentFrame_Navigated once the page is loaded
         }
-        if (_focusPageOnNavigate)
+        FocusPageIfRequested();
+    }
+
+    private void ContentFrame_Navigated(object sender, NavigationEventArgs e)
+    {
+        if (_page is not null) _page.HintsChanged -= Page_HintsChanged;
+        _page = e.Content as IConsolePage;
+        if (_page is not null) _page.HintsChanged += Page_HintsChanged;
+        UpdateHints();
+
+        if (e.Content is FrameworkElement fe)
         {
-            _focusPageOnNavigate = false;
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FocusFirstInPage);
+            void OnLoaded(object s, RoutedEventArgs a)
+            {
+                fe.Loaded -= OnLoaded;
+                FocusPageIfRequested();
+            }
+            fe.Loaded += OnLoaded;
         }
     }
 
-    private void SwitchTab(int delta)
+    private void FocusPageIfRequested()
     {
-        int idx = Array.FindIndex(Tabs, t => t.Tag == _currentTag);
-        int next = Math.Clamp(idx + delta, 0, Tabs.Length - 1);
-        if (next != idx) Navigate(Tabs[next].Tag, focusPage: true);
+        if (!_focusPageOnNavigate) return;
+        _focusPageOnNavigate = false;
+        // Low priority: ItemsRepeater realizes its tiles during the first layout pass.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FocusPageDefault);
+    }
+
+    private void FocusPageDefault()
+    {
+        if (_page?.FocusDefault() == true) return;
+        FocusFirstInPage();
+    }
+
+    private void Page_HintsChanged(object? sender, EventArgs e)
+    {
+        if (ReferenceEquals(sender, _page)) UpdateHints();
+    }
+
+    private void UpdateHints()
+    {
+        HintBar.StatusText = _page?.StatusText ?? string.Empty;
+        HintBar.Hints = _showHints ? _page?.Hints ?? Array.Empty<ButtonHint>() : Array.Empty<ButtonHint>();
     }
 
     private void Back()
     {
-        if (ContentFrame.Content is IBackHandler h && h.HandleBack()) return;
         if (_currentTag != "library") Navigate("library", focusPage: true);
     }
 
-    // ---------------- Gamepad → focus ----------------
+    // ---------------- Controller → page → default ----------------
 
     private void OnGamepadAction(GamepadAction action)
     {
         if (Content?.XamlRoot is null) return;
+        Dispatch(action);
+    }
+
+    private void Dispatch(GamepadAction action)
+    {
+        if (_page?.HandleAction(action) == true) return;
         switch (action)
         {
             case GamepadAction.Up: MoveFocus(FocusNavigationDirection.Up); break;
@@ -139,9 +187,24 @@ public sealed partial class MainWindow : Window
             case GamepadAction.Right: MoveFocus(FocusNavigationDirection.Right); break;
             case GamepadAction.Accept: InvokeFocused(); break;
             case GamepadAction.Back: Back(); break;
-            case GamepadAction.PrevTab: SwitchTab(-1); break;
-            case GamepadAction.NextTab: SwitchTab(+1); break;
+            case GamepadAction.PrevTab: TabBar.MovePrevious(); break;
+            case GamepadAction.NextTab: TabBar.MoveNext(); break;
         }
+    }
+
+    private void HintBar_HintInvoked(object? sender, ButtonHintEventArgs e)
+    {
+        GamepadAction? action = e.Hint.Button switch
+        {
+            "A" => GamepadAction.Accept,
+            "B" => GamepadAction.Back,
+            "X" => GamepadAction.X,
+            "Y" => GamepadAction.Y,
+            "LB" => GamepadAction.PrevTab,
+            "RB" => GamepadAction.NextTab,
+            _ => null,
+        };
+        if (action is { } a) Dispatch(a);
     }
 
     private void MoveFocus(FocusNavigationDirection direction)
@@ -149,11 +212,39 @@ public sealed partial class MainWindow : Window
         var root = Content.XamlRoot;
         if (FocusManager.GetFocusedElement(root) is not Control)
         {
-            FocusFirstInPage();
+            FocusPageDefault();
             return;
         }
         var options = new FindNextElementOptions { SearchRoot = root.Content };
-        if (FocusManager.FindNextElement(direction, options) is UIElement next) FocusElement(next);
+        var current = FocusManager.GetFocusedElement(root) as DependencyObject;
+        var next = FocusManager.FindNextElement(direction, options);
+
+        // XY navigation ignores focusable elements scrolled out of view, so Up from the bottom of a long page
+        // would jump straight to the tab bar. Scroll the page first and look again before leaving it.
+        if (direction is FocusNavigationDirection.Up or FocusNavigationDirection.Down
+            && ConsoleHints.IsWithin(current, ContentFrame) && !ConsoleHints.IsWithin(next, ContentFrame)
+            && FindScroller(current) is { } sv)
+        {
+            for (int i = 0; i < 12; i++)
+            {
+                bool up = direction == FocusNavigationDirection.Up;
+                if (up ? sv.VerticalOffset <= 0 : sv.VerticalOffset >= sv.ScrollableHeight) break;
+                double step = sv.ViewportHeight * 0.6;
+                sv.ChangeView(null, Math.Clamp(sv.VerticalOffset + (up ? -step : step), 0, sv.ScrollableHeight), null, true);
+                sv.UpdateLayout();
+                var candidate = FocusManager.FindNextElement(direction, options);
+                if (ConsoleHints.IsWithin(candidate, ContentFrame)) { next = candidate; break; }
+            }
+        }
+        if (next is UIElement el) FocusElement(el);
+    }
+
+    /// <summary>Nearest vertically scrollable ScrollViewer around the focused element.</summary>
+    private static ScrollViewer? FindScroller(DependencyObject? d)
+    {
+        for (; d is not null; d = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(d))
+            if (d is ScrollViewer { ScrollableHeight: > 0 } sv && sv.VerticalScrollMode != ScrollMode.Disabled) return sv;
+        return null;
     }
 
     private void FocusFirstInPage()
@@ -168,7 +259,7 @@ public sealed partial class MainWindow : Window
     private static void FocusElement(UIElement el)
     {
         el.Focus(FocusState.Keyboard);
-        el.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0.5 });
+        el.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
     }
 
     private void InvokeFocused()
@@ -188,11 +279,6 @@ public sealed partial class MainWindow : Window
                 case ToggleButton tb: // CheckBox, ToggleButton
                     tb.IsChecked = !(tb.IsChecked ?? false);
                     break;
-                case NavigationViewItem nvi:
-                    Nav.SelectedItem = nvi;
-                    _focusPageOnNavigate = true;
-                    if (nvi.Tag is string tag) ShowPage(tag);
-                    break;
                 case ButtonBase b:
                     var peer = FrameworkElementAutomationPeer.FromElement(b) ?? FrameworkElementAutomationPeer.CreatePeerForElement(b);
                     (peer?.GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
@@ -205,11 +291,30 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void RootGrid_KeyDown(object sender, KeyRoutedEventArgs e)
+    /// <summary>
+    /// Keyboard mirror of the controller for desktop testing: arrows take the D-pad path (so radio groups and lists
+    /// do not trap focus), Esc = B, PgUp/PgDn = LB/RB, X/Y = X/Y. Text fields keep arrows and letters.
+    /// </summary>
+    private void RootGrid_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Escape) { Back(); e.Handled = true; }
-        else if (e.Key == VirtualKey.PageUp) { SwitchTab(-1); e.Handled = true; }
-        else if (e.Key == VirtualKey.PageDown) { SwitchTab(+1); e.Handled = true; }
+        bool typing = FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox;
+        GamepadAction? action = e.Key switch
+        {
+            VirtualKey.Up when !typing => GamepadAction.Up,
+            VirtualKey.Down when !typing => GamepadAction.Down,
+            VirtualKey.Left when !typing => GamepadAction.Left,
+            VirtualKey.Right when !typing => GamepadAction.Right,
+            VirtualKey.Escape => GamepadAction.Back,
+            VirtualKey.Enter when !typing => GamepadAction.Accept,
+            VirtualKey.PageUp => GamepadAction.PrevTab,
+            VirtualKey.PageDown => GamepadAction.NextTab,
+            VirtualKey.X when !typing => GamepadAction.X,
+            VirtualKey.Y when !typing => GamepadAction.Y,
+            _ => null,
+        };
+        if (action is not { } a) return;
+        Dispatch(a);
+        e.Handled = true;
     }
 
     // ---------------- Foreground / minimized ----------------
@@ -219,6 +324,9 @@ public sealed partial class MainWindow : Window
         _isActive = args.WindowActivationState != WindowActivationState.Deactivated;
         if (_isActive) AppServices.State.RefreshPower();
         UpdatePolling();
+        // Coming back from the game (or any other window) must not leave the controller without a focused element.
+        if (_isActive && Content?.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is not Control)
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FocusPageDefault);
     }
 
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
@@ -232,11 +340,13 @@ public sealed partial class MainWindow : Window
     /// <summary>
     /// Foreground: full UI navigation polling. Background/minimized: no UI work; only the panic combo is watched
     /// at 10 Hz, and only while a session is active (the combo is needed while the game has focus).
+    /// Animations are suspended whenever the window is not in front (§9).
     /// </summary>
     private void UpdatePolling()
     {
         bool foreground = _isActive && !_isMinimized;
         AppServices.State.IsForeground = foreground;
+        MotionPolicy.IsSuspended = !foreground;
         var mode = foreground
             ? GamepadPollMode.Foreground
             : AppServices.State.ActiveSession is not null ? GamepadPollMode.ComboOnly : GamepadPollMode.Stopped;
@@ -251,7 +361,17 @@ public sealed partial class MainWindow : Window
     private void UpdateSessionBadge()
     {
         var s = AppServices.State.ActiveSession;
-        SessionBadge.Text = s is null ? "" : $"● Сессия: {AppServices.State.ActiveSessionName}";
+        SessionPill.Visibility = s is null ? Visibility.Collapsed : Visibility.Visible;
+        SessionText.Text = s is null ? "" : $"Сессия: {AppServices.State.ActiveSessionName}";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(SessionPill, SessionText.Text);
+    }
+
+    private void UpdatePower()
+    {
+        var p = AppServices.State.CurrentPower;
+        PowerIcon.Glyph = p == PowerSource.Battery ? "\uE83F" : "\uE945";
+        PowerText.Text = Texts.Power(p);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PowerPanel, "Питание: " + Texts.Power(p));
     }
 
     private void UpdateNotice()
@@ -273,10 +393,18 @@ public sealed partial class MainWindow : Window
         NoticeBar.IsOpen = true;
     }
 
-    private void ApplyInputSettings(AppSettings s)
+    private void ApplySettings(AppSettings s)
     {
         _gamepad.PanicCombo = s.PanicButtons;
         _gamepad.PanicHoldMs = s.PanicHoldMs;
+
+        ElementSoundPlayer.State = s.UiSounds ? ElementSoundPlayerState.On : ElementSoundPlayerState.Off;
+        MotionPolicy.ReduceMotion = s.ReduceMotion;
+        if (_showHints != s.ShowButtonHints)
+        {
+            _showHints = s.ShowButtonHints;
+            UpdateHints();
+        }
 
         bool ok = _hotkey?.Register(s.PanicKeyCtrl, s.PanicKeyAlt, s.PanicKeyShift, s.PanicKeyWin, s.PanicKey) ?? false;
         AppServices.SettingsPage.HotkeyStatus = ok
@@ -287,7 +415,7 @@ public sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
-        AppServices.Settings.Changed -= ApplyInputSettings;
+        AppServices.Settings.Changed -= ApplySettings;
         _gamepad.Dispose();
         _hotkey?.Dispose();
         _hotkey = null;

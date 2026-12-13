@@ -106,6 +106,10 @@ public sealed partial class GameTile : UserControl
         return (int)(h % 6);
     }
 
+    /// <summary>The same monogram ground a tile with this key gets, for art drawn outside a tile (card header).</summary>
+    public static Brush ArtBrush(string? key) =>
+        ThemeLookup.Brush($"AfTileHue{StableHue(key ?? string.Empty)}Brush", 0xFF2A3550);
+
     private void TileButton_Click(object sender, RoutedEventArgs e) => Click?.Invoke(this, e);
 
     private void Update()

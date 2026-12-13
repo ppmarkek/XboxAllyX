@@ -3,98 +3,187 @@
     x:Class="AllyFlow.App.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:vm="using:AllyFlow.App.ViewModels">
+    xmlns:vm="using:AllyFlow.App.ViewModels"
+    xmlns:ctl="using:AllyFlow.App.Controls"
+    xmlns:local="using:AllyFlow.App.Views">
 
-    <ScrollViewer>
-        <StackPanel Padding="24,16" Spacing="16">
-            <TextBlock Text="Настройки" Style="{StaticResource PageTitleStyle}" />
+    <Page.Resources>
+        <!-- Conflict / check line: glyph + plain text (no yellow text). -->
+        <DataTemplate x:Key="CheckLineTemplate" x:DataType="vm:CheckLine">
+            <Grid ColumnSpacing="{StaticResource AfSpace3}" Margin="0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="{x:Bind Glyph}" FontFamily="{StaticResource AfFontIcons}" FontSize="18" VerticalAlignment="Top" Margin="0,3,0,0"
+                          Foreground="{x:Bind local:SettingsPage.CheckBrush(IsWarning)}" />
+                <TextBlock Grid.Column="1" Text="{x:Bind Text}" Style="{StaticResource AfTextBody}" />
+            </Grid>
+        </DataTemplate>
+    </Page.Resources>
 
-            <!-- Gamepad combo -->
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="8">
-                    <TextBlock Text="Быстрое отключение: сочетание на геймпаде" Style="{StaticResource SectionTitleStyle}" />
-                    <TextBlock Style="{StaticResource CaptionTextStyle}"
+    <Grid Padding="{StaticResource AfPagePadding}" ColumnSpacing="{StaticResource AfSpace5}" RowSpacing="{StaticResource AfSpace4}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="340" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.ColumnSpan="2" Text="Настройки" Style="{StaticResource AfTextTitle}" />
+
+        <!-- Section list: fixed, does not scroll with the details. Selection follows controller focus. -->
+        <StackPanel x:Name="SectionList" Grid.Row="1" Spacing="{StaticResource AfSpace1}" XYFocusKeyboardNavigation="Enabled">
+            <RadioButton x:Name="SecGamepad" GroupName="settingsSection" Style="{StaticResource AfSectionRowStyle}" Tag="0"
+                         Content="Сочетание на геймпаде" IsChecked="True" Checked="Section_Checked" GotFocus="Section_GotFocus" />
+            <RadioButton x:Name="SecKeyboard" GroupName="settingsSection" Style="{StaticResource AfSectionRowStyle}" Tag="1"
+                         Content="Сочетание клавиш" Checked="Section_Checked" GotFocus="Section_GotFocus" />
+            <RadioButton x:Name="SecConflicts" GroupName="settingsSection" Style="{StaticResource AfSectionRowStyle}" Tag="2"
+                         Content="Известные конфликты" Checked="Section_Checked" GotFocus="Section_GotFocus" />
+            <RadioButton x:Name="SecInterface" GroupName="settingsSection" Style="{StaticResource AfSectionRowStyle}" Tag="3"
+                         Content="Интерфейс" Checked="Section_Checked" GotFocus="Section_GotFocus" />
+        </StackPanel>
+
+        <ScrollViewer x:Name="DetailsScroller" Grid.Row="1" Grid.Column="1" Margin="-8,0"
+                      HorizontalScrollMode="Disabled">
+            <Grid Margin="8,6,8,8">
+                <!-- ============ Gamepad combo ============ -->
+                <StackPanel x:Name="PanelGamepad" Spacing="{StaticResource AfSpace4}">
+                    <TextBlock Style="{StaticResource AfTextBody}"
                                Text="Удерживайте выбранные кнопки, чтобы выключить AFMF и завершить сессию. Пока идёт сессия, сочетание работает и во время игры. Кнопки Xbox, Command Center и Library недоступны через XInput." />
                     <ItemsRepeater ItemsSource="{x:Bind ViewModel.Buttons}">
                         <ItemsRepeater.Layout>
-                            <UniformGridLayout MinItemWidth="230" MinItemHeight="52" MinRowSpacing="4" MinColumnSpacing="8"
+                            <UniformGridLayout MinItemWidth="260" MinItemHeight="56" MinRowSpacing="8" MinColumnSpacing="8"
                                                ItemsStretch="Fill" />
                         </ItemsRepeater.Layout>
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:ButtonOption">
-                                <CheckBox Content="{x:Bind Label}" IsChecked="{x:Bind IsChecked, Mode=TwoWay}" />
+                                <CheckBox IsChecked="{x:Bind IsChecked, Mode=TwoWay}" AutomationProperties.Name="{x:Bind Label}">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <ctl:GlyphCap ButtonName="{x:Bind Cap}" />
+                                        <TextBlock Text="{x:Bind Caption}" Style="{StaticResource AfTextBody}" VerticalAlignment="Center"
+                                                   TextWrapping="NoWrap" Foreground="{ThemeResource AfTextSecondaryBrush}" />
+                                    </StackPanel>
+                                </CheckBox>
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
-                    <StackPanel Orientation="Horizontal" Spacing="4">
-                        <TextBlock Text="Удерживать:" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" Width="140" />
-                        <RadioButton GroupName="hold" Content="0,5 с" IsChecked="{x:Bind ViewModel.Hold500, Mode=TwoWay}" />
-                        <RadioButton GroupName="hold" Content="1 с" IsChecked="{x:Bind ViewModel.Hold1000, Mode=TwoWay}" />
-                        <RadioButton GroupName="hold" Content="2 с" IsChecked="{x:Bind ViewModel.Hold2000, Mode=TwoWay}" />
+                    <StackPanel Spacing="{StaticResource AfSpace2}">
+                        <TextBlock Text="Удерживать" Style="{StaticResource AfTextBodyLarge}" FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource AfSpace2}">
+                            <RadioButton GroupName="hold" Style="{StaticResource AfSegmentStyle}" Content="0,5 с" IsChecked="{x:Bind ViewModel.Hold500, Mode=TwoWay}" />
+                            <RadioButton GroupName="hold" Style="{StaticResource AfSegmentStyle}" Content="1 с" IsChecked="{x:Bind ViewModel.Hold1000, Mode=TwoWay}" />
+                            <RadioButton GroupName="hold" Style="{StaticResource AfSegmentStyle}" Content="2 с" IsChecked="{x:Bind ViewModel.Hold2000, Mode=TwoWay}" />
+                        </StackPanel>
                     </StackPanel>
-                    <TextBlock Text="{x:Bind ViewModel.ComboText, Mode=OneWay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
-                    <ItemsControl ItemsSource="{x:Bind ViewModel.GamepadWarnings}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="x:String">
-                                <TextBlock Text="{x:Bind}" Foreground="#FFB900" FontSize="16" TextWrapping="Wrap" Margin="0,2" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <TextBlock Text="{x:Bind ViewModel.ComboText, Mode=OneWay}" Style="{StaticResource AfTextBodyLarge}" FontWeight="SemiBold" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.GamepadWarnings}" IsTabStop="False"
+                                  ItemTemplate="{StaticResource CheckLineTemplate}" />
+                    <Button x:Name="SaveGamepadButton" Click="Save_Click" HorizontalAlignment="Left" Padding="16,0,24,0"
+                            Style="{StaticResource AfPrimaryButtonStyle}" AutomationProperties.Name="Сохранить сочетания">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <ctl:GlyphCap ButtonName="Y" />
+                            <TextBlock Text="Сохранить сочетания" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
-            </Border>
 
-            <!-- Keyboard hotkey -->
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="8">
-                    <TextBlock Text="Быстрое отключение: сочетание клавиш" Style="{StaticResource SectionTitleStyle}" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <CheckBox Content="Ctrl" IsChecked="{x:Bind ViewModel.Ctrl, Mode=TwoWay}" MinWidth="110" />
-                        <CheckBox Content="Alt" IsChecked="{x:Bind ViewModel.Alt, Mode=TwoWay}" MinWidth="110" />
-                        <CheckBox Content="Shift" IsChecked="{x:Bind ViewModel.Shift, Mode=TwoWay}" MinWidth="110" />
-                        <CheckBox Content="Win" IsChecked="{x:Bind ViewModel.Win, Mode=TwoWay}" MinWidth="110" />
+                <!-- ============ Keyboard hotkey ============ -->
+                <StackPanel x:Name="PanelKeyboard" Spacing="{StaticResource AfSpace4}" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource AfTextBody}"
+                               Text="То же быстрое отключение с клавиатуры. Сочетание регистрируется в системе и работает поверх игры." />
+                    <StackPanel Spacing="{StaticResource AfSpace2}">
+                        <TextBlock Text="Модификаторы" Style="{StaticResource AfTextBodyLarge}" FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource AfSpace4}">
+                            <CheckBox Content="Ctrl" IsChecked="{x:Bind ViewModel.Ctrl, Mode=TwoWay}" MinWidth="120" />
+                            <CheckBox Content="Alt" IsChecked="{x:Bind ViewModel.Alt, Mode=TwoWay}" MinWidth="120" />
+                            <CheckBox Content="Shift" IsChecked="{x:Bind ViewModel.Shift, Mode=TwoWay}" MinWidth="120" />
+                            <CheckBox Content="Win" IsChecked="{x:Bind ViewModel.Win, Mode=TwoWay}" MinWidth="120" />
+                        </StackPanel>
                     </StackPanel>
-                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.Keys}">
-                        <ItemsRepeater.Layout>
-                            <UniformGridLayout MinItemWidth="110" MinItemHeight="52" MinColumnSpacing="4" ItemsStretch="Fill" />
-                        </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="vm:KeyOption">
-                                <RadioButton GroupName="panicKey" Content="{x:Bind Key}" IsChecked="{x:Bind IsChecked, Mode=TwoWay}" />
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
-                    </ItemsRepeater>
-                    <TextBlock Text="{x:Bind ViewModel.KeyText, Mode=OneWay}" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" />
-                    <TextBlock Text="{x:Bind ViewModel.HotkeyStatus, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" />
-                    <ItemsControl ItemsSource="{x:Bind ViewModel.KeyboardWarnings}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="x:String">
-                                <TextBlock Text="{x:Bind}" Foreground="#FFB900" FontSize="16" TextWrapping="Wrap" Margin="0,2" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <StackPanel Spacing="{StaticResource AfSpace2}">
+                        <TextBlock Text="Клавиша" Style="{StaticResource AfTextBodyLarge}" FontWeight="SemiBold" />
+                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.Keys}">
+                            <ItemsRepeater.Layout>
+                                <UniformGridLayout MinItemWidth="88" MinItemHeight="56" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" />
+                            </ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="vm:KeyOption">
+                                    <RadioButton GroupName="panicKey" Style="{StaticResource AfSegmentStyle}" MinWidth="0" Padding="12,0" HorizontalAlignment="Stretch"
+                                                 Content="{x:Bind Key}" IsChecked="{x:Bind IsChecked, Mode=TwoWay}" />
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </StackPanel>
+                    <TextBlock Text="{x:Bind ViewModel.KeyText, Mode=OneWay}" Style="{StaticResource AfTextBodyLarge}" FontWeight="SemiBold" />
+                    <TextBlock Text="{x:Bind ViewModel.HotkeyStatus, Mode=OneWay}" Style="{StaticResource AfTextCaption}" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.KeyboardWarnings}" IsTabStop="False"
+                                  ItemTemplate="{StaticResource CheckLineTemplate}" />
+                    <Button x:Name="SaveKeyboardButton" Click="Save_Click" HorizontalAlignment="Left" Padding="16,0,24,0"
+                            Style="{StaticResource AfPrimaryButtonStyle}" AutomationProperties.Name="Сохранить сочетания">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <ctl:GlyphCap ButtonName="Y" />
+                            <TextBlock Text="Сохранить сочетания" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
-            </Border>
 
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button Content="Сохранить сочетания" Style="{StaticResource BigAccentButtonStyle}" Click="Save_Click" />
-                <Button Content="Выключить AFMF сейчас" Style="{StaticResource DangerButtonStyle}" Click="Emergency_Click" />
-                <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" />
-            </StackPanel>
-
-            <Border Style="{StaticResource CardStyle}">
-                <StackPanel Spacing="6">
-                    <TextBlock Text="Известные сочетания других программ" Style="{StaticResource SectionTitleStyle}" />
-                    <TextBlock Style="{StaticResource CaptionTextStyle}"
-                               Text="Пункты с пометкой TODO — предположения. Их нужно проверить на ROG Xbox Ally X с установленными Armoury Crate SE и Xbox Game Bar." />
-                    <ItemsControl ItemsSource="{x:Bind ViewModel.KnownComboLines}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="x:String">
-                                <TextBlock Text="{x:Bind}" FontSize="16" TextWrapping="Wrap" Margin="0,2" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                <!-- ============ Known conflicts ============ -->
+                <StackPanel x:Name="PanelConflicts" Spacing="{StaticResource AfSpace3}" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource AfTextBody}"
+                               Text="Сочетания других программ. Пункты с пометкой TODO — предположения. Их нужно проверить на ROG Xbox Ally X с установленными Armoury Crate SE и Xbox Game Bar." />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.KnownComboLines}" IsTabStop="False"
+                                  ItemTemplate="{StaticResource CheckLineTemplate}" />
                 </StackPanel>
-            </Border>
-        </StackPanel>
-    </ScrollViewer>
+
+                <!-- ============ Interface ============ -->
+                <StackPanel x:Name="PanelInterface" Spacing="{StaticResource AfSpace3}" Visibility="Collapsed">
+                    <Grid ColumnSpacing="{StaticResource AfSpace5}" Background="{ThemeResource AfSurfaceBrush}"
+                          CornerRadius="{StaticResource AfRadiusCard}" Padding="24,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Звуки интерфейса" Style="{StaticResource AfTextBodyLarge}" FontWeight="SemiBold" />
+                            <TextBlock Text="Щелчки при переходе фокуса и нажатии. По умолчанию выключены: на фоне может звучать игра."
+                                       Style="{StaticResource AfTextCaption}" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="SoundsToggle" Grid.Column="1" IsOn="{x:Bind ViewModel.UiSounds, Mode=TwoWay}"
+                                      AutomationProperties.Name="Звуки интерфейса" />
+                    </Grid>
+                    <Grid ColumnSpacing="{StaticResource AfSpace5}" Background="{ThemeResource AfSurfaceBrush}"
+                          CornerRadius="{StaticResource AfRadiusCard}" Padding="24,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Уменьшить движение" Style="{StaticResource AfTextBodyLarge}" FontWeight="SemiBold" />
+                            <TextBlock Text="Без увеличения плиток при фокусе и без перехода страниц. Дополнительно к системной настройке «Эффекты анимации»."
+                                       Style="{StaticResource AfTextCaption}" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ReduceMotion, Mode=TwoWay}"
+                                      AutomationProperties.Name="Уменьшить движение" />
+                    </Grid>
+                    <Grid ColumnSpacing="{StaticResource AfSpace5}" Background="{ThemeResource AfSurfaceBrush}"
+                          CornerRadius="{StaticResource AfRadiusCard}" Padding="24,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Показывать подсказки кнопок" Style="{StaticResource AfTextBodyLarge}" FontWeight="SemiBold" />
+                            <TextBlock Text="Колпачки A, B, X, Y на нижней панели. Статус страницы остаётся на месте."
+                                       Style="{StaticResource AfTextCaption}" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ShowButtonHints, Mode=TwoWay}"
+                                      AutomationProperties.Name="Показывать подсказки кнопок" />
+                    </Grid>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
 </Page>

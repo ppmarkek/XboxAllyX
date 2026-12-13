@@ -23,8 +23,8 @@ public sealed class RunItem : ObservableObject
         Metrics = new[]
         {
             Row("Исходный FPS", summary.SourceFps, "к/с"),
-            Row("Время кадра, медиана", summary.FrameTimeMedianMs, "мс"),
-            Row("Время кадра, 99-й перцентиль", summary.FrameTimeP99Ms, "мс"),
+            Row("Кадр, медиана", summary.FrameTimeMedianMs, "мс"),
+            Row("Кадр, 99-й перц.", summary.FrameTimeP99Ms, "мс"),
             Row("Отображаемый FPS", summary.DisplayedFps, "к/с"),
             Row("Загрузка GPU", summary.GpuUsagePercent, "%", "0"),
             Row("Температура GPU", summary.GpuTemperatureC, "°C", "0"),
@@ -59,10 +59,28 @@ public sealed class RunItem : ObservableObject
     public QualityRating? Rating
     {
         get => _rating;
-        set { if (SetProperty(ref _rating, value)) OnPropertyChanged(nameof(RatingText)); }
+        set
+        {
+            if (!SetProperty(ref _rating, value)) return;
+            OnPropertyChanged(nameof(RatingText));
+            OnPropertyChanged(nameof(GhostingValue));
+            OnPropertyChanged(nameof(ResponsivenessValue));
+            OnPropertyChanged(nameof(HasRating));
+            OnPropertyChanged(nameof(NoRating));
+        }
     }
 
     public string RatingText => Texts.Rating(Rating);
+    public bool HasRating => Rating is not null;
+    public bool NoRating => Rating is null;
+    public int GhostingValue => Rating?.Ghosting ?? -1;
+    public int ResponsivenessValue => Rating?.Responsiveness ?? -1;
+
+    /// <summary>Run card header: «Прогон 1», the full mode name and a power/time line.</summary>
+    public string NumberText => $"Прогон {Number}";
+    public string ModeTitle => Texts.Mode(Summary.Mode);
+    public string SubLine => $"{Texts.Power(Summary.Power)} · {Summary.StartedAt.ToLocalTime():HH:mm} · {Summary.Duration.TotalSeconds:0} с";
+    public bool HasApplyText => ApplyText.Length > 0;
 }
 
 /// <summary>Compare wizard: A starts a measurement, B reverts the previous settings, then rate and save a winner.</summary>
@@ -91,10 +109,12 @@ public sealed class CompareViewModel : ObservableObject
         _progressTimer = ui.CreateTimer();
         _progressTimer.Interval = TimeSpan.FromMilliseconds(500);
         _progressTimer.Tick += (_, _) => UpdateProgress();
+        Runs.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasRuns));
 
         AppServices.State.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(AppState.SelectedGame)) OnGameChanged();
+            if (e.PropertyName == nameof(AppState.ActiveSession)) OnPropertyChanged(nameof(CanRevert));
             // Stop UI updates while minimized / in background; resume on return.
             if (e.PropertyName == nameof(AppState.IsForeground))
             {
@@ -107,7 +127,26 @@ public sealed class CompareViewModel : ObservableObject
     public ObservableCollection<RunItem> Runs { get; } = new();
     private GameEntry? Game => AppServices.State.SelectedGame;
 
-    public string Title => Game is null ? "Сравнение режимов" : $"Сравнение режимов — {Game.DisplayName}";
+    public string Title => Game is null ? "Сравнение режимов" : $"Сравнение · {Game.DisplayName}";
+
+    /// <summary>Wizard step: 1 mode, 2 measuring, 3 rating.</summary>
+    public int Step => IsRunning ? 2 : HasRatingTarget ? 3 : 1;
+
+    /// <summary>B reverts only when the app applied something (running measurement or active session); otherwise B is «Назад».</summary>
+    public bool CanRevert => IsRunning || AppServices.State.ActiveSession is not null;
+
+    public bool HasRuns => Runs.Count > 0;
+
+    /// <summary>Countdown while measuring, e.g. «0:42».</summary>
+    public string RemainingText
+    {
+        get
+        {
+            if (!IsRunning) return "";
+            var left = TimeSpan.FromSeconds(Math.Max(0, _durationSec - (DateTimeOffset.Now - _runStarted).TotalSeconds));
+            return $"{(int)left.TotalMinutes}:{left.Seconds:00}";
+        }
+    }
     public bool HasGame => Game is not null;
     public bool NoGame => Game is null;
 
@@ -124,7 +163,11 @@ public sealed class CompareViewModel : ObservableObject
         get => _isRunning;
         private set
         {
-            if (SetProperty(ref _isRunning, value)) OnPropertyChanged(nameof(IsIdle));
+            if (!SetProperty(ref _isRunning, value)) return;
+            OnPropertyChanged(nameof(IsIdle));
+            OnPropertyChanged(nameof(Step));
+            OnPropertyChanged(nameof(CanRevert));
+            OnPropertyChanged(nameof(RemainingText));
         }
     }
     public bool IsIdle => !IsRunning;
@@ -162,22 +205,28 @@ public sealed class CompareViewModel : ObservableObject
             _responsiveness = value?.Rating?.Responsiveness ?? -1;
             OnPropertyChanged(nameof(HasRatingTarget));
             OnPropertyChanged(nameof(RatingTargetHeader));
+            OnPropertyChanged(nameof(Step));
             RaiseRating();
         }
     }
     public bool HasRatingTarget => RatingTarget is not null;
     public string RatingTargetHeader => RatingTarget?.Header ?? "";
 
-    public bool? G0 { get => _ghosting == 0; set => SetG(value, 0); }
-    public bool? G1 { get => _ghosting == 1; set => SetG(value, 1); }
-    public bool? G2 { get => _ghosting == 2; set => SetG(value, 2); }
-    public bool? G3 { get => _ghosting == 3; set => SetG(value, 3); }
-    public bool? R0 { get => _responsiveness == 0; set => SetR(value, 0); }
-    public bool? R1 { get => _responsiveness == 1; set => SetR(value, 1); }
-    public bool? R2 { get => _responsiveness == 2; set => SetR(value, 2); }
-    public bool? R3 { get => _responsiveness == 3; set => SetR(value, 3); }
-    public string GhostingText => Texts.Ghosting(_ghosting);
-    public string ResponsivenessText => Texts.Responsiveness(_responsiveness);
+    /// <summary>0..3, -1 = not rated yet (bound to RatingSelector.Value).</summary>
+    public int Ghosting
+    {
+        get => _ghosting;
+        set { value = value is >= 0 and <= 3 ? value : -1; if (_ghosting != value) { _ghosting = value; RaiseRating(); } }
+    }
+
+    /// <summary>0..3, -1 = not rated yet (bound to RatingSelector.Value).</summary>
+    public int Responsiveness
+    {
+        get => _responsiveness;
+        set { value = value is >= 0 and <= 3 ? value : -1; if (_responsiveness != value) { _responsiveness = value; RaiseRating(); } }
+    }
+    public string GhostingText => _ghosting < 0 ? "" : Texts.Ghosting(_ghosting);
+    public string ResponsivenessText => _responsiveness < 0 ? "" : Texts.Responsiveness(_responsiveness);
 
     public bool FindProcess()
     {
@@ -255,7 +304,7 @@ public sealed class CompareViewModel : ObservableObject
             var item = new RunItem(++_runCounter, summary, apply);
             Runs.Insert(0, item);
             RatingTarget = item;
-            Status = "Замер завершён. Оцените шлейфы и отклик, затем сохраните победителя. (B) — вернуть прежние настройки.";
+            Status = "Замер завершён. Оцените шлейфы и отклик, затем сохраните победителя. Кнопка B вернёт прежние настройки.";
             AppServices.Journal.Info($"Замер {item.Header}: исходный FPS {Texts.Metric(summary.SourceFps, "к/с")}.");
         }
         catch (OperationCanceledException)
@@ -385,6 +434,7 @@ public sealed class CompareViewModel : ObservableObject
         if (!IsRunning) return;
         var elapsed = (DateTimeOffset.Now - _runStarted).TotalSeconds;
         Progress = Math.Clamp(elapsed / Math.Max(1, _durationSec) * 100, 0, 100);
+        OnPropertyChanged(nameof(RemainingText));
     }
 
     private void SetTest(bool? v, GenerationMode m)
@@ -410,13 +460,22 @@ public sealed class CompareViewModel : ObservableObject
         AppServices.Settings.Save(s);
     }
 
-    private void SetG(bool? v, int g) { if (v == true && _ghosting != g) { _ghosting = g; RaiseRating(); } }
-    private void SetR(bool? v, int r) { if (v == true && _responsiveness != r) { _responsiveness = r; RaiseRating(); } }
+    /// <summary>X while idle: next mode (без генерации → AFMF → в игре → …).</summary>
+    public void CycleTestMode()
+    {
+        if (IsRunning) return;
+        var next = _testMode switch
+        {
+            GenerationMode.None => GenerationMode.Afmf,
+            GenerationMode.Afmf => GenerationMode.InGame,
+            _ => GenerationMode.None,
+        };
+        SetTest(true, next);
+    }
 
     private void RaiseRating()
     {
-        foreach (var n in new[] { nameof(G0), nameof(G1), nameof(G2), nameof(G3), nameof(R0), nameof(R1), nameof(R2), nameof(R3),
-                     nameof(GhostingText), nameof(ResponsivenessText) })
+        foreach (var n in new[] { nameof(Ghosting), nameof(Responsiveness), nameof(GhostingText), nameof(ResponsivenessText) })
             OnPropertyChanged(n);
     }
 }

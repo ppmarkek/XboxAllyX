@@ -20,6 +20,37 @@ public sealed class ButtonOption : ObservableObject
 
     public GamepadButtons Button { get; }
     public string Label { get; }
+
+    /// <summary>GlyphCap name for the button (A, LB, View, Up …).</summary>
+    public string Cap => Button switch
+    {
+        GamepadButtons.LeftStick => "L3",
+        GamepadButtons.RightStick => "R3",
+        GamepadButtons.DPadUp => "Up",
+        GamepadButtons.DPadDown => "Down",
+        GamepadButtons.DPadLeft => "Left",
+        GamepadButtons.DPadRight => "Right",
+        _ => Button.ToString(),
+    };
+
+    /// <summary>Words next to the cap, so the button reads without knowing the cap shapes.</summary>
+    public string Caption => Button switch
+    {
+        GamepadButtons.LB => "Левый бампер",
+        GamepadButtons.RB => "Правый бампер",
+        GamepadButtons.LT => "Левый курок",
+        GamepadButtons.RT => "Правый курок",
+        GamepadButtons.View => "Просмотр",
+        GamepadButtons.Menu => "Меню",
+        GamepadButtons.LeftStick => "Левый стик",
+        GamepadButtons.RightStick => "Правый стик",
+        GamepadButtons.DPadUp => "Крестовина",
+        GamepadButtons.DPadDown => "Крестовина",
+        GamepadButtons.DPadLeft => "Крестовина",
+        GamepadButtons.DPadRight => "Крестовина",
+        _ => "Кнопка",
+    };
+
     public bool? IsChecked { get => _isChecked; set { if (SetProperty(ref _isChecked, value)) _changed(); } }
 }
 
@@ -41,6 +72,12 @@ public sealed class KeyOption : ObservableObject
         get => _isChecked;
         set { if (SetProperty(ref _isChecked, value) && value == true) _selected(this); }
     }
+}
+
+/// <summary>A conflict check line: warnings get the warning glyph, «no conflicts» gets the info glyph.</summary>
+public sealed record CheckLine(string Text, bool IsWarning)
+{
+    public string Glyph => IsWarning ? "\uE7BA" : "\uE946";
 }
 
 public sealed class SettingsViewModel : ObservableObject
@@ -69,12 +106,12 @@ public sealed class SettingsViewModel : ObservableObject
 
     public ObservableCollection<ButtonOption> Buttons { get; } = new();
     public ObservableCollection<KeyOption> Keys { get; } = new();
-    public ObservableCollection<string> GamepadWarnings { get; } = new();
-    public ObservableCollection<string> KeyboardWarnings { get; } = new();
+    public ObservableCollection<CheckLine> GamepadWarnings { get; } = new();
+    public ObservableCollection<CheckLine> KeyboardWarnings { get; } = new();
 
-    public IReadOnlyList<string> KnownComboLines { get; } =
-        KnownCombos.Gamepad.Select(k => $"{k.Owner}: {k.Description}{(k.Verified ? "" : " — TODO: проверить на устройстве")}")
-            .Concat(KnownCombos.Keyboard.Select(k => $"{k.Owner}: {k.Description}{(k.Verified ? "" : " — TODO: проверить на устройстве")}"))
+    public IReadOnlyList<CheckLine> KnownComboLines { get; } =
+        KnownCombos.Gamepad.Select(k => new CheckLine($"{k.Owner}: {k.Description}{(k.Verified ? "" : " — TODO: проверить на устройстве")}", !k.Verified))
+            .Concat(KnownCombos.Keyboard.Select(k => new CheckLine($"{k.Owner}: {k.Description}{(k.Verified ? "" : " — TODO: проверить на устройстве")}", !k.Verified)))
             .ToList();
 
     private GamepadButtons Combo => Buttons.Where(b => b.IsChecked == true).Aggregate(GamepadButtons.None, (a, b) => a | b.Button);
@@ -90,6 +127,35 @@ public sealed class SettingsViewModel : ObservableObject
     public bool? Alt { get => _alt; set { if (SetProperty(ref _alt, value)) Recheck(); } }
     public bool? Shift { get => _shift; set { if (SetProperty(ref _shift, value)) Recheck(); } }
     public bool? Win { get => _win; set { if (SetProperty(ref _win, value)) Recheck(); } }
+
+    // ---- «Интерфейс»: applied and saved at once ----
+    public bool UiSounds
+    {
+        get => AppServices.Settings.Current.UiSounds;
+        set => SaveInterface(s => s.UiSounds = value, nameof(UiSounds), AppServices.Settings.Current.UiSounds != value);
+    }
+
+    public bool ReduceMotion
+    {
+        get => AppServices.Settings.Current.ReduceMotion;
+        set => SaveInterface(s => s.ReduceMotion = value, nameof(ReduceMotion), AppServices.Settings.Current.ReduceMotion != value);
+    }
+
+    public bool ShowButtonHints
+    {
+        get => AppServices.Settings.Current.ShowButtonHints;
+        set => SaveInterface(s => s.ShowButtonHints = value, nameof(ShowButtonHints), AppServices.Settings.Current.ShowButtonHints != value);
+    }
+
+    private void SaveInterface(Action<AppSettings> change, string name, bool differs)
+    {
+        if (!differs) return;
+        var s = AppServices.Settings.Current.Clone();
+        change(s);
+        AppServices.Settings.Save(s);
+        OnPropertyChanged(name);
+        Status = "Сохранено.";
+    }
 
     public string Status { get => _status; set => SetProperty(ref _status, value); }
 
@@ -108,7 +174,7 @@ public sealed class SettingsViewModel : ObservableObject
         s.PanicKey = _key;
         AppServices.Settings.Save(s);
         AppServices.Journal.Info($"Быстрое отключение: геймпад {GamepadButtonNames.Format(s.PanicButtons)} ({s.PanicHoldMs} мс), клавиатура {FormatKey()}.");
-        Status = "Сохранено.";
+        Status = "Сочетания сохранены.";
     }
 
     public void Emergency() => AppServices.Actions.EmergencyDisable("кнопка в настройках");
@@ -143,12 +209,15 @@ public sealed class SettingsViewModel : ObservableObject
     private void Recheck()
     {
         GamepadWarnings.Clear();
-        foreach (var w in KnownCombos.CheckGamepad(Combo, _holdMs)) GamepadWarnings.Add(w);
-        if (GamepadWarnings.Count == 0) GamepadWarnings.Add("Известных конфликтов нет (список предположений нужно проверить на устройстве).");
+        foreach (var w in KnownCombos.CheckGamepad(Combo, _holdMs)) GamepadWarnings.Add(new CheckLine(w, true));
+        if (GamepadWarnings.Count == 0)
+            GamepadWarnings.Add(new CheckLine("Известных конфликтов нет (список предположений нужно проверить на устройстве).", false));
 
         KeyboardWarnings.Clear();
-        foreach (var w in KnownCombos.CheckKeyboard(_ctrl == true, _alt == true, _shift == true, _win == true, _key)) KeyboardWarnings.Add(w);
-        if (KeyboardWarnings.Count == 0) KeyboardWarnings.Add("Известных конфликтов нет. Занятость другими программами проверяется при сохранении.");
+        foreach (var w in KnownCombos.CheckKeyboard(_ctrl == true, _alt == true, _shift == true, _win == true, _key))
+            KeyboardWarnings.Add(new CheckLine(w, true));
+        if (KeyboardWarnings.Count == 0)
+            KeyboardWarnings.Add(new CheckLine("Известных конфликтов нет. Занятость другими программами проверяется при сохранении.", false));
 
         OnPropertyChanged(nameof(ComboText));
         OnPropertyChanged(nameof(KeyText));
