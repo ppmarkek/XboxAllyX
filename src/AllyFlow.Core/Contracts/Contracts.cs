@@ -32,7 +32,9 @@ public sealed record GpuInfo(
     string DeviceId,
     string DriverVersion,
     string AdrenalinVersion,
-    bool IsIntegrated);
+    bool IsIntegrated,
+    /// <summary>ADLX UniqueId. Stable across re-enumeration (sleep/resume), unlike <see cref="Index"/>.</summary>
+    int UniqueId);
 
 /// <summary>Thin wrapper over the native ADLX C API (native/include/allyflow_native.h).</summary>
 public interface IFluidMotionController : IDisposable
@@ -74,7 +76,9 @@ public sealed record RunSummary(
     MetricValue<double> GpuUsagePercent,
     MetricValue<double> GpuTemperatureC,
     MetricValue<double> ChipPowerW,
-    MetricValue<double> SystemPowerW);
+    MetricValue<double> SystemPowerW,
+    /// <summary>Human-readable reasons why values are Missing (or otherwise caveated). Never null; may be empty.</summary>
+    IReadOnlyList<string> Notes);
 
 public interface IFrameMetricsSampler
 {
@@ -121,7 +125,22 @@ public interface ISessionManager
     SessionRestoreResult EndSession();
     /// <summary>Panic button: turn AFMF off now and end the session.</summary>
     void EmergencyDisable();
+    /// <summary>
+    /// The session the manager currently owns (journaled on disk), or null. After an app restart this reflects the
+    /// session adopted by <see cref="RecoverUnfinishedSession"/>.
+    /// </summary>
+    ActiveSessionInfo? GetActiveSession();
 }
+
+/// <summary>Read-only view of the managed session.</summary>
+/// <param name="AppliedAfmfEnabled">AFMF value the app set (or found already set) for this game.</param>
+/// <param name="OriginalAfmfEnabled">The user's value before the session; restored on end if still unchanged.</param>
+public sealed record ActiveSessionInfo(
+    string GameKey,
+    int ProcessId,
+    bool AppliedAfmfEnabled,
+    bool OriginalAfmfEnabled,
+    DateTimeOffset StartedAt);
 
 public enum SessionApplyResult { Applied, AlreadyInDesiredState, Unavailable, VerifyFailed, AnotherSessionActive }
 public enum SessionRestoreResult { Restored, SkippedUserChanged, NothingToRestore, Failed }

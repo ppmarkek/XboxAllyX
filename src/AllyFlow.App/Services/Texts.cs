@@ -88,6 +88,24 @@ public static class Texts
         _ => r.ToString(),
     };
 
+    public const string CaptureRightsMissing =
+        "Нет прав на захват кадров: PresentMon нужен запуск Ally Flow от имени администратора или членство " +
+        "в группе «Пользователи журналов производительности» (Performance Log Users). Добавить себя: " +
+        "net localgroup \"Performance Log Users\" %USERNAME% /add, затем выйти из системы и войти снова.";
+
+    /// <summary>Russian reason for a failed frame capture.</summary>
+    public static string CaptureError(AllyFlow.Metrics.PresentMon.PresentMonException e) => e.Kind switch
+    {
+        AllyFlow.Metrics.PresentMon.PresentMonErrorKind.ExecutableNotFound =>
+            "PresentMon не найден. Выполните build.ps1 или src\\AllyFlow.Metrics\\tools\\fetch-presentmon.ps1 и пересоберите приложение.",
+        AllyFlow.Metrics.PresentMon.PresentMonErrorKind.AccessDenied => CaptureRightsMissing,
+        AllyFlow.Metrics.PresentMon.PresentMonErrorKind.SessionAlreadyRunning =>
+            "Сессия PresentMon с таким именем уже запущена. Закройте другие копии PresentMon и повторите.",
+        AllyFlow.Metrics.PresentMon.PresentMonErrorKind.Timeout =>
+            "PresentMon не завершился вовремя и был остановлен. Повторите замер.",
+        _ => "PresentMon завершился с ошибкой: " + e.Message,
+    };
+
     public static string KeyKind(string key)
     {
         if (key.StartsWith(GameKeys.ProcessPrefix, StringComparison.Ordinal)) return "только имя процесса";

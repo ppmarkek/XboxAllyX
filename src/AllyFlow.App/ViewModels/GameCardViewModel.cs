@@ -81,6 +81,19 @@ public sealed class GameCardViewModel : ObservableObject
     public string FrameTimeText =>
         $"{Texts.Metric(LastRunForMode?.FrameTimeMedianMs, "мс")} / {Texts.Metric(LastRunForMode?.FrameTimeP99Ms, "мс")}";
 
+    /// <summary>Notes of the last run, shown when one of the values above is «—».</summary>
+    public string MissingNotesText
+    {
+        get
+        {
+            var r = LastRunForMode;
+            if (r?.Notes is not { Count: > 0 } notes) return "";
+            bool anyMissing = !Texts.Has(r.SourceFps) || !Texts.Has(r.FrameTimeMedianMs) || !Texts.Has(r.FrameTimeP99Ms);
+            return anyMissing ? "Почему «—»: " + string.Join(" ", notes) : "";
+        }
+    }
+    public bool HasMissingNotes => MissingNotesText.Length > 0;
+
     public string AfmfStateText => _afmf?.Title ?? Texts.Missing;
     public string AfmfDetailText => (_afmf?.Detail ?? "") +
         " Пока не подтверждено иное, настройка AFMF считается глобальной для драйвера.";
@@ -97,7 +110,7 @@ public sealed class GameCardViewModel : ObservableObject
         foreach (var name in new[]
                  {
                      nameof(HasGame), nameof(NoGame), nameof(Title), nameof(KeyText), nameof(ShowBattery), nameof(ShowAc),
-                     nameof(PowerHint), nameof(ModeText), nameof(SourceFpsText), nameof(SourceFpsSource), nameof(FrameTimeText),
+                     nameof(PowerHint), nameof(ModeText), nameof(SourceFpsText), nameof(SourceFpsSource), nameof(FrameTimeText), nameof(MissingNotesText), nameof(HasMissingNotes),
                      nameof(AfmfStateText), nameof(AfmfDetailText), nameof(CanConfirmAfmf), nameof(RatingText),
                  })
             OnPropertyChanged(name);

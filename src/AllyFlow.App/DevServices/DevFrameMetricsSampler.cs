@@ -32,6 +32,11 @@ public sealed class DevFrameMetricsSampler : IFrameMetricsSampler
             GpuUsagePercent: new(70 + rnd.NextDouble() * 25, MetricSource.Windows),
             GpuTemperatureC: MetricValue<double>.Missing,
             ChipPowerW: new(power == PowerSource.Battery ? 15 + rnd.NextDouble() * 3 : 25 + rnd.NextDouble() * 5, MetricSource.Adlx),
-            SystemPowerW: MetricValue<double>.Missing);
+            SystemPowerW: MetricValue<double>.Missing,
+            Notes:
+            [
+                "Заглушка: отображаемый FPS не измеряется (нет надёжного счётчика кадров драйвера).",
+                "Заглушка: температура GPU и мощность системы не измеряются.",
+            ]);
     }
 }

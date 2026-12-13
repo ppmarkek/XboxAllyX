@@ -80,16 +80,30 @@ public sealed class FrameMetricsSampler(
         var frames = filter.Apply(cap.Frames);
         var processName = frames.FirstOrDefault()?.ProcessName ?? "";
         if (processName.Length > 0 && filter.IsLauncher(processName))
-            notes.Add($"Process {processId} is '{processName}', a known launcher/overlay, not the game.");
+            notes.Add($"Процесс {processId} — «{processName}», это лаунчер или оверлей, а не игра.");
 
         var stats = FrameStatistics.Compute(cap, frames, mode);
         notes.AddRange(stats.Notes);
 
-        if (pollSensors && !_gpu.IsAvailable) notes.Add("GPU sensors unavailable.");
-        if (power == PowerSource.Battery && sensors.SystemPowerW.Value is null && pollSensors)
-            notes.Add("Battery discharge rate unavailable; SystemPowerW missing.");
+        if (!pollSensors)
+        {
+            notes.Add("Датчики не опрашивались во время замера: загрузка, температура и мощность не измерены.");
+        }
+        else
+        {
+            if (!_gpu.IsAvailable)
+                notes.Add("Датчики GPU недоступны (нет AMD ADLX): загрузка, температура и мощность чипа не измерены.");
+            else
+            {
+                if (sensors.GpuUsagePercent.Value is null) notes.Add("Драйвер не сообщил загрузку GPU.");
+                if (sensors.GpuTemperatureC.Value is null) notes.Add("Драйвер не сообщил температуру GPU.");
+                if (sensors.ChipPowerW.Value is null) notes.Add("Драйвер не сообщил мощность чипа.");
+            }
+            if (power == PowerSource.Battery && sensors.SystemPowerW.Value is null)
+                notes.Add("Скорость разряда батареи недоступна: мощность системы не измерена.");
+        }
         if (power == PowerSource.AC)
-            notes.Add("On AC: system power is not measurable from the battery; SystemPowerW missing.");
+            notes.Add("Питание от сети: мощность системы измеряется только по разряду батареи, поэтому не указана.");
 
         var summary = new RunSummary(
             ProcessName: processName,
@@ -105,7 +119,8 @@ public sealed class FrameMetricsSampler(
             GpuUsagePercent: sensors.GpuUsagePercent,
             GpuTemperatureC: sensors.GpuTemperatureC,
             ChipPowerW: sensors.ChipPowerW,
-            SystemPowerW: power == PowerSource.Battery ? sensors.SystemPowerW : MetricValue<double>.Missing);
+            SystemPowerW: power == PowerSource.Battery ? sensors.SystemPowerW : MetricValue<double>.Missing,
+            Notes: notes.ToArray());
 
         var result = new RunResult(summary, cap.Format, pollSensors, stats, sensors, frames, notes);
         if (_o.Exporter is { } exporter) LastExport = exporter.Export(result);

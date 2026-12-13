@@ -11,7 +11,7 @@ public sealed record SessionJournal
     public required bool OriginalValue { get; init; }
     public required bool PlannedValue { get; init; }
     public required int GpuIndex { get; init; }
-    /// <summary>ADLX UniqueId, when the controller exposes it. Used to find the adapter again after sleep.</summary>
+    /// <summary>ADLX UniqueId (<see cref="AllyFlow.Core.Contracts.GpuInfo.UniqueId"/>). Used to find the adapter again after sleep.</summary>
     public int? GpuUniqueId { get; init; }
     public required string GpuName { get; init; }
     public required string GpuDeviceId { get; init; }
@@ -20,7 +20,10 @@ public sealed record SessionJournal
     public required int ProcessId { get; init; }
     /// <summary>Guards against PID reuse when checking whether the game is still running.</summary>
     public DateTimeOffset? ProcessStartTime { get; init; }
+    /// <summary>Time of the last journal write.</summary>
     public required DateTimeOffset Timestamp { get; init; }
+    /// <summary>When the session began (first Apply for this game process). Null in journals from older builds.</summary>
+    public DateTimeOffset? StartedAt { get; init; }
 }
 
 /// <summary>Checks whether the game process from a journal is still running.</summary>

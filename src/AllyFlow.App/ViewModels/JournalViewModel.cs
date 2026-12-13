@@ -12,7 +12,7 @@ public sealed class JournalViewModel : ObservableObject
     {
         AppServices.State.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(AppState.ActiveSession)) RaiseSession();
+            if (e.PropertyName is nameof(AppState.ActiveSession) or nameof(AppState.ActiveSessionName)) RaiseSession();
         };
     }
 
@@ -27,11 +27,13 @@ public sealed class JournalViewModel : ObservableObject
         {
             var s = AppServices.State.ActiveSession;
             if (s is null) return "Активной сессии нет. Настройки AFMF приложением не изменены.";
-            return $"{s.Game.DisplayName} (PID {s.ProcessId})\n" +
-                   $"Режим: {Texts.Mode(s.Mode)} · профиль «{Texts.Power(s.Power)}»\n" +
-                   $"С {s.StartedAt.ToLocalTime():dd.MM HH:mm:ss}: {Texts.ApplyResult(s.ApplyResult)}";
+            return $"{AppServices.State.ActiveSessionName} (PID {s.ProcessId})\n" +
+                   $"AFMF в сессии: {OnOff(s.AppliedAfmfEnabled)} · исходно: {OnOff(s.OriginalAfmfEnabled)}\n" +
+                   $"Сессия начата {s.StartedAt.ToLocalTime():dd.MM HH:mm:ss}";
         }
     }
+
+    private static string OnOff(bool v) => v ? "включён" : "выключен";
 
     public string Status { get => _status; set => SetProperty(ref _status, value); }
 

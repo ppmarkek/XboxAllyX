@@ -30,4 +30,33 @@
     <ProjectReference Include="..\AllyFlow.Metrics\AllyFlow.Metrics.csproj" />
   </ItemGroup>
 
+  <!-- Native ADLX wrapper and diag tool, built by native\build.ps1 (or the root build.ps1). -->
+  <PropertyGroup>
+    <AllyFlowNativeBinDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', 'native', 'out', 'bin'))</AllyFlowNativeBinDir>
+    <AllyFlowNativeDll>$(AllyFlowNativeBinDir)AllyFlow.Native.dll</AllyFlowNativeDll>
+    <AllyFlowDiagExe>$(AllyFlowNativeBinDir)allyflow-diag.exe</AllyFlowDiagExe>
+    <AllyFlowPresentMonDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'AllyFlow.Metrics', 'tools', 'presentmon'))</AllyFlowPresentMonDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="$(AllyFlowNativeDll)" Condition="Exists('$(AllyFlowNativeDll)')" Link="AllyFlow.Native.dll"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(AllyFlowDiagExe)" Condition="Exists('$(AllyFlowDiagExe)')" Link="allyflow-diag.exe"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <!-- AllyFlow.Metrics copies the exe too; listing it here also covers publish. -->
+    <None Include="$(AllyFlowPresentMonDir)*.exe" Condition="Exists('$(AllyFlowPresentMonDir)')"
+          Link="tools\presentmon\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="AllyFlowWarnMissingNative" BeforeTargets="Build" Condition="!Exists('$(AllyFlowNativeDll)')">
+    <Warning Code="AF0001"
+             Text="AllyFlow.Native.dll not found at $(AllyFlowNativeDll). The app will start but report AMD ADLX as unavailable. Build it with native\build.ps1 (or the root build.ps1)." />
+  </Target>
+
+  <Target Name="AllyFlowWarnMissingPresentMon" BeforeTargets="Build" Condition="!Exists('$(AllyFlowPresentMonDir)PresentMon-2.6.1-x64.exe')">
+    <Warning Code="AF0002"
+             Text="PresentMon-2.6.1-x64.exe not found in $(AllyFlowPresentMonDir). Frame capture will be unavailable (manual rating only). Run src\AllyFlow.Metrics\tools\fetch-presentmon.ps1 (or the root build.ps1)." />
+  </Target>
+
 </Project>

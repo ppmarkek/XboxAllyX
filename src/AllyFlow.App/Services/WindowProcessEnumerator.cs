@@ -17,10 +17,13 @@ public sealed record RunningWindowProcess(
     string? Aumid,
     string? PackageFamilyName)
 {
-    /// <summary>Exe path if accessible; else AUMID for Xbox/MSIX games; else the reported path; else the process name.</summary>
+    /// <summary>
+    /// AUMID first for packaged (MSIX / Xbox) games: their exe path contains the package version and changes with
+    /// every update. Then the exe path; then the reported path; then the process name.
+    /// </summary>
     public GameId ToGameId()
     {
-        var key = AccessibleExePath ?? Aumid ?? ReportedExePath ?? GameKeys.ProcessPrefix + ProcessName;
+        var key = Aumid ?? AccessibleExePath ?? ReportedExePath ?? GameKeys.ProcessPrefix + ProcessName;
         var name = string.IsNullOrWhiteSpace(WindowTitle) ? ProcessName : WindowTitle;
         return new GameId(key, name);
     }

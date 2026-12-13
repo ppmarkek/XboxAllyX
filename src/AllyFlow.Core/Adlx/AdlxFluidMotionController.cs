@@ -9,7 +9,7 @@ namespace AllyFlow.Core.Adlx;
 /// GPUs are re-enumerated on every <see cref="GetGpus"/> call so a resume from sleep finds the adapter again.
 /// All native calls are serialized by a lock (the native API is not thread-safe).
 /// </summary>
-public sealed class AdlxFluidMotionController : IFluidMotionController, IGpuIdentityProvider
+public sealed class AdlxFluidMotionController : IFluidMotionController
 {
     private readonly Lock _lock = new();
     private bool _initialized;
@@ -129,7 +129,8 @@ public sealed class AdlxFluidMotionController : IFluidMotionController, IGpuIden
                         DeviceId: NativeMethods.DecodeUtf8(info.DeviceId),
                         DriverVersion: NativeMethods.DecodeUtf8(info.DriverVersion),
                         AdrenalinVersion: NativeMethods.DecodeUtf8(info.AdrenalinVersion),
-                        IsIntegrated: info.IsIntegrated != 0));
+                        IsIntegrated: info.IsIntegrated != 0,
+                        UniqueId: info.UniqueId));
                 }
                 return list;
             }, []);
@@ -137,15 +138,6 @@ public sealed class AdlxFluidMotionController : IFluidMotionController, IGpuIden
     }
 
     public GpuInfo? SelectTargetGpu() => GpuSelection.SelectTarget(GetGpus());
-
-    public int? GetGpuUniqueId(int gpuIndex)
-    {
-        lock (_lock)
-        {
-            if (!Ready) return null;
-            return Guard(() => NativeMethods.GetGpuInfo(gpuIndex, out AfGpuInfo info) == AfResult.Ok ? info.UniqueId : (int?)null, null);
-        }
-    }
 
     public bool IsAfmfSupported(int gpuIndex)
     {

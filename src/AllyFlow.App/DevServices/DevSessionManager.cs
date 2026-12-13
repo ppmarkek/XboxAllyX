@@ -6,7 +6,7 @@ namespace AllyFlow.App.DevServices;
 /// <summary>Simplified session manager following the ISessionManager contract, without a disk journal.</summary>
 public sealed class DevSessionManager : ISessionManager
 {
-    private sealed record Session(string GameKey, int ProcessId, int GpuIndex, bool Original, bool Applied);
+    private sealed record Session(string GameKey, int ProcessId, int GpuIndex, bool Original, bool Applied, DateTimeOffset StartedAt);
 
     private readonly IFluidMotionController _fmc;
     private readonly JournalService _journal;
@@ -40,14 +40,15 @@ public sealed class DevSessionManager : ISessionManager
             // Two generators are never on together: None and InGame both mean AFMF off.
             bool desired = profile.Mode == GenerationMode.Afmf;
             bool original = _session?.Original ?? current.Value;
+            var started = _session?.StartedAt ?? DateTimeOffset.Now;
 
             if (current.Value == desired)
             {
-                _session = new Session(profile.Game.Key, gameProcessId, gpu.Index, original, desired);
+                _session = new Session(profile.Game.Key, gameProcessId, gpu.Index, original, desired, started);
                 return SessionApplyResult.AlreadyInDesiredState;
             }
             if (!_fmc.TrySetAfmfEnabled(gpu.Index, desired)) return SessionApplyResult.VerifyFailed;
-            _session = new Session(profile.Game.Key, gameProcessId, gpu.Index, original, desired);
+            _session = new Session(profile.Game.Key, gameProcessId, gpu.Index, original, desired, started);
             return SessionApplyResult.Applied;
         }
     }
@@ -66,6 +67,15 @@ public sealed class DevSessionManager : ISessionManager
             return _fmc.TrySetAfmfEnabled(s.GpuIndex, s.Original)
                 ? SessionRestoreResult.Restored
                 : SessionRestoreResult.Failed;
+        }
+    }
+
+    public ActiveSessionInfo? GetActiveSession()
+    {
+        lock (_gate)
+        {
+            var s = _session;
+            return s is null ? null : new ActiveSessionInfo(s.GameKey, s.ProcessId, s.Applied, s.Original, s.StartedAt);
         }
     }
 

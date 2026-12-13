@@ -81,7 +81,7 @@ public sealed class AdlxControllerTests(Xunit.Abstractions.ITestOutputHelper out
 
 public sealed class GpuSelectionTests
 {
-    private static GpuInfo G(int i, string vendor, bool integrated) => new(i, $"gpu{i}", vendor, "0", "1", "1", integrated);
+    private static GpuInfo G(int i, string vendor, bool integrated) => new(i, $"gpu{i}", vendor, "0", "1", "1", integrated, 100 + i);
 
     [Fact]
     public void Prefers_integrated_amd_then_any_amd()

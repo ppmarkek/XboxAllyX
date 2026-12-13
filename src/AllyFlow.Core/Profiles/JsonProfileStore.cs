@@ -115,7 +115,7 @@ public sealed class JsonProfileStore : IProfileStore
     {
         Game = p.Game with { DisplayName = p.Game.DisplayName ?? p.Game.Key },
         InGameRecommendations = p.InGameRecommendations ?? [],
-        Runs = (p.Runs ?? []).Where(r => r is not null).ToList(),
+        Runs = (p.Runs ?? []).Where(r => r is not null).Select(r => r.Notes is null ? r with { Notes = [] } : r).ToList(),
     };
 
     private void Persist(List<GameProfile> list)

@@ -8,7 +8,7 @@ namespace AllyFlow.Core.Fakes;
 /// Can simulate: ADLX unavailable, unsupported driver, failing reads, writes that do not stick,
 /// and an "external change" (user or Armoury Crate toggles AFMF behind the app's back).
 /// </summary>
-public sealed class FakeFluidMotionController : IFluidMotionController, IGpuIdentityProvider
+public sealed class FakeFluidMotionController : IFluidMotionController
 {
     private readonly Lock _lock = new();
     private List<GpuInfo> _gpus;
@@ -18,15 +18,14 @@ public sealed class FakeFluidMotionController : IFluidMotionController, IGpuIden
     {
         public bool Supported = true;
         public bool Enabled;
-        public int UniqueId;
     }
 
     /// <summary>Default device: integrated Radeon like the ROG Xbox Ally X, plus a non-AMD adapter at index 0.</summary>
     public FakeFluidMotionController(bool afmfInitiallyEnabled = false)
         : this(
         [
-            new GpuInfo(0, "Microsoft Basic Render Driver", "1414", "008C", "10.0", "", false),
-            new GpuInfo(1, "AMD Radeon(TM) Graphics", "1002", "150E", "32.0.21001.9024", "25.8.1", true),
+            new GpuInfo(0, "Microsoft Basic Render Driver", "1414", "008C", "10.0", "", false, 1000),
+            new GpuInfo(1, "AMD Radeon(TM) Graphics", "1002", "150E", "32.0.21001.9024", "25.8.1", true, 1001),
         ], afmfInitiallyEnabled)
     {
     }
@@ -35,7 +34,7 @@ public sealed class FakeFluidMotionController : IFluidMotionController, IGpuIden
     {
         _gpus = gpus.ToList();
         foreach (var g in _gpus)
-            _state[g.Index] = new GpuState { Enabled = afmfInitiallyEnabled, UniqueId = 1000 + g.Index };
+            _state[g.Index] = new GpuState { Enabled = afmfInitiallyEnabled };
     }
 
     public static FakeFluidMotionController CreateUnavailable(string reason = "Simulated: ADLX unavailable") =>
@@ -100,11 +99,6 @@ public sealed class FakeFluidMotionController : IFluidMotionController, IGpuIden
     }
 
     public GpuInfo? SelectTargetGpu() => GpuSelection.SelectTarget(GetGpus());
-
-    public int? GetGpuUniqueId(int gpuIndex)
-    {
-        lock (_lock) return IsAvailable && _state.TryGetValue(gpuIndex, out var s) ? s.UniqueId : null;
-    }
 
     public bool IsAfmfSupported(int gpuIndex)
     {

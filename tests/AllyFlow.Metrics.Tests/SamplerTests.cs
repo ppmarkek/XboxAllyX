@@ -68,6 +68,17 @@ public class SamplerTests
     }
 
     [Fact]
+    public async Task Summary_notes_explain_each_missing_value()
+    {
+        var sampler = new FrameMetricsSampler(new FakeCapture(SampleCsv.V3NoDisplay));
+        var s = await sampler.MeasureAsync(1234, TimeSpan.FromSeconds(1), GenerationMode.None, PowerSource.AC);
+
+        Assert.Contains(s.Notes, n => n.Contains("отображаемый FPS")); // DisplayedFps missing
+        Assert.Contains(s.Notes, n => n.Contains("Датчики GPU недоступны")); // GPU sensors missing
+        Assert.Contains(s.Notes, n => n.Contains("Питание от сети")); // SystemPowerW missing on AC
+    }
+
+    [Fact]
     public async Task System_power_is_missing_on_ac()
     {
         var sampler = new FrameMetricsSampler(new FakeCapture(SampleCsv.V1), null, new FakePower(30), FastPoll);
@@ -81,7 +92,8 @@ public class SamplerTests
         var sampler = new FrameMetricsSampler(new FakeCapture(SampleCsv.V1));
         var r = await sampler.MeasureDetailedAsync(99, TimeSpan.FromSeconds(1), GenerationMode.None, PowerSource.AC);
         Assert.Equal("steam.exe", r.Summary.ProcessName);
-        Assert.Contains(r.Notes, n => n.Contains("launcher"));
+        Assert.Contains(r.Notes, n => n.Contains("лаунчер"));
+        Assert.Equal(r.Notes, r.Summary.Notes);
     }
 
     [Fact]
@@ -140,7 +152,9 @@ public class ExportTests : IDisposable
         Assert.True(File.Exists(files.FramesCsvPath));
 
         var doc = RunExporter.LoadJson(files.JsonPath);
-        Assert.Equal(run.Summary, doc.Summary);
+        Assert.Equal(run.Summary with { Notes = [] }, doc.Summary with { Notes = [] }); // lists compare by reference
+        Assert.Equal(run.Summary.Notes, doc.Summary.Notes);
+        Assert.NotEmpty(doc.Summary.Notes);
         Assert.Equal(MetricValue<double>.Missing, doc.Summary.GpuTemperatureC);
         Assert.Equal(MetricSource.Windows, doc.Summary.SystemPowerW.Source);
         Assert.Equal(PresentMonCsvFormat.V2, doc.CsvFormat);

@@ -8,15 +8,19 @@
     <Grid x:Name="RootGrid" KeyDown="RootGrid_KeyDown" XYFocusKeyboardNavigation="Enabled">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <Border x:Name="DevBanner" Background="#7A4A00" Padding="16,6" Visibility="Collapsed">
             <TextBlock Foreground="White" FontSize="15" TextWrapping="Wrap"
-                       Text="Режим разработки: подключены тестовые службы (DevServices). Реальные настройки AMD не меняются, замеры имитируются." />
+                       Text="Режим разработки (ALLYFLOW_DEV_SERVICES=1): подключены тестовые службы. Реальные настройки AMD не меняются, замеры имитируются, профили не сохраняются." />
         </Border>
 
-        <NavigationView x:Name="Nav" Grid.Row="1"
+        <!-- Non-blocking messages: driver changed, power changed mid-game, apply errors. -->
+        <InfoBar x:Name="NoticeBar" Grid.Row="1" IsOpen="False" IsClosable="True" Margin="16,8,16,0" />
+
+        <NavigationView x:Name="Nav" Grid.Row="2"
                         PaneDisplayMode="Top"
                         IsBackButtonVisible="Collapsed"
                         IsSettingsVisible="False"

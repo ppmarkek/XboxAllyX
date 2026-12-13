@@ -1,19 +1,34 @@
 using AllyFlow.App.DevServices;
 using AllyFlow.App.ViewModels;
+using AllyFlow.Core.Adlx;
 using AllyFlow.Core.Contracts;
+using AllyFlow.Core.Power;
+using AllyFlow.Core.Profiles;
+using AllyFlow.Core.Sessions;
+using AllyFlow.Metrics;
+using AllyFlow.Metrics.PresentMon;
+using AllyFlow.Metrics.Sensors;
 using Microsoft.UI.Dispatching;
 
 namespace AllyFlow.App.Services;
 
 /// <summary>
-/// Composition root of the app. The UI depends only on the contracts from AllyFlow.Core.Contracts.
+/// Composition root of the app. Pages and view models depend only on the contracts from AllyFlow.Core.Contracts.
+/// Real Core/Metrics services by default; in-memory stubs from DevServices only with ALLYFLOW_DEV_SERVICES=1.
 /// </summary>
 public static class AppServices
 {
+    public const string DevServicesEnvVar = "ALLYFLOW_DEV_SERVICES";
+
     public static IFluidMotionController FluidMotion { get; private set; } = null!;
     public static IProfileStore Profiles { get; private set; } = null!;
     public static ISessionManager Sessions { get; private set; } = null!;
     public static IFrameMetricsSampler Metrics { get; private set; } = null!;
+    public static PowerSourceMonitor Power { get; private set; } = null!;
+    public static AfmfWriterLock WriterLock { get; private set; } = null!;
+
+    /// <summary>PresentMon runner when real services are used; null with dev stubs.</summary>
+    public static PresentMonRunner? PresentMon { get; private set; }
 
     /// <summary>True while the in-memory stubs from DevServices are wired in. Shows a banner in the UI.</summary>
     public static bool UsesDevServices { get; private set; }
@@ -33,27 +48,25 @@ public static class AppServices
     {
         Journal = new JournalService(uiQueue, AppPaths.JournalFile);
         Settings = new SettingsService(AppPaths.SettingsFile, Journal);
+        WriterLock = new AfmfWriterLock();
+        Power = new PowerSourceMonitor();
 
         // ================= SWAP REAL IMPLEMENTATIONS HERE =================
-        // Replace the four Dev* stubs with the real Core/Metrics classes, e.g.:
-        //   FluidMotion = new AdlxFluidMotionController();
-        //   Profiles    = new JsonProfileStore(AppPaths.ProfilesDir);
-        //   Sessions    = new SessionManager(FluidMotion, AppPaths.SessionJournalFile);
-        //   Metrics     = new PresentMonFrameMetricsSampler(...);
-        //   UsesDevServices = false;
-        // Set ALLYFLOW_DEV_NO_ADLX=1 to simulate a machine without ADLX/AFMF.
-        FluidMotion = new DevFluidMotionController(
-            simulateUnavailable: Environment.GetEnvironmentVariable("ALLYFLOW_DEV_NO_ADLX") == "1");
-        Profiles = new InMemoryProfileStore();
-        Sessions = new DevSessionManager(FluidMotion, Journal);
-        Metrics = new DevFrameMetricsSampler();
-        UsesDevServices = true;
+        UsesDevServices = Environment.GetEnvironmentVariable(DevServicesEnvVar) == "1";
+        if (UsesDevServices) WireDevServices();
+        else WireRealServices();
         // ===================================================================
 
-        State = new AppState(Profiles, Journal);
+        State = new AppState(Profiles, Sessions, Power, Journal);
         State.ReloadGames();
-        State.RefreshPower();
-        Actions = new SessionActions(State, Journal);
+        Actions = new SessionActions(State, Journal, WriterLock);
+
+        Power.PowerSourceChanged += (_, e) => OnUi(uiQueue, () => State.OnPowerSourceChanged(e));
+        if (Sessions is SessionManager sm)
+            sm.DiagnosticsSuggested += (_, s) => OnUi(uiQueue, () => ShowDiagnosticsSuggestion(s));
+        if (Profiles is JsonProfileStore js && js.LastCorruptBackupPath is { } backup)
+            State.ShowNotice(NoticeLevel.Warning, "Файл профилей повреждён",
+                $"Профили не удалось прочитать. Файл отложен в сторону: {backup}. Библиотека начата заново.");
 
         Library = new LibraryViewModel();
         GameCard = new GameCardViewModel();
@@ -62,10 +75,83 @@ public static class AppServices
         SettingsPage = new SettingsViewModel();
     }
 
+    private static void WireRealServices()
+    {
+        var adlx = new AdlxFluidMotionController();
+        FluidMotion = adlx;
+        Profiles = new JsonProfileStore(); // %LOCALAPPDATA%\AllyFlow\profiles.json
+        Sessions = new SessionManager(adlx); // %LOCALAPPDATA%\AllyFlow\session-journal.json
+
+        PresentMon = new PresentMonRunner();
+        var gpuSensors = new DelegateGpuSensorProvider(() => ReadGpuSensors(adlx), isAvailable: adlx.IsAvailable);
+        Metrics = new FrameMetricsSampler(PresentMon, gpuSensors, new WindowsBatteryPowerProvider(),
+            new SamplerOptions { Exporter = new RunExporter() });
+
+        if (adlx.IsAvailable)
+            Journal.Info($"AMD ADLX подключён (версия {adlx.AdlxVersion ?? "неизвестна"}).");
+        else
+            Journal.Warn("AMD ADLX недоступен: " + adlx.UnavailableReason);
+    }
+
+    private static void WireDevServices()
+    {
+        // Set ALLYFLOW_DEV_NO_ADLX=1 to simulate a machine without ADLX/AFMF.
+        FluidMotion = new DevFluidMotionController(
+            simulateUnavailable: Environment.GetEnvironmentVariable("ALLYFLOW_DEV_NO_ADLX") == "1");
+        Profiles = new InMemoryProfileStore();
+        Sessions = new DevSessionManager(FluidMotion, Journal);
+        Metrics = new DevFrameMetricsSampler();
+        PresentMon = null;
+        Journal.Warn($"Режим разработки ({DevServicesEnvVar}=1): подключены тестовые службы, драйвер AMD не используется.");
+    }
+
+    private static GpuSensorReading? ReadGpuSensors(AdlxFluidMotionController adlx)
+    {
+        if (adlx.SelectTargetGpu() is not { } gpu) return null;
+        if (adlx.TryGetGpuMetrics(gpu.Index) is not { } m) return null;
+        return new GpuSensorReading(
+            m.HasUsage != 0 ? m.UsagePercent : null,
+            m.HasTemperature != 0 ? m.TemperatureC : null,
+            m.HasPower != 0 ? m.PowerW : null);
+    }
+
+    /// <summary>
+    /// Russian reason why frame capture cannot run on this PC right now (PresentMon missing or no ETW rights),
+    /// or null if it can. Measurements then fall back to a manual rating.
+    /// </summary>
+    public static string? MeasurementUnavailableReason()
+    {
+        if (PresentMon is null) return null; // dev stub sampler always "measures"
+        if (PresentMon.ResolveExecutable() is null)
+            return $"PresentMon не найден ({PresentMonOptions.PinnedFileName}). Выполните build.ps1 или " +
+                   "src\\AllyFlow.Metrics\\tools\\fetch-presentmon.ps1 и пересоберите приложение, " +
+                   "либо укажите путь к exe в переменной ALLYFLOW_PRESENTMON.";
+        if (!PresentMonRunner.HasCaptureRights(out _))
+            return Texts.CaptureRightsMissing;
+        return null;
+    }
+
+    private static void ShowDiagnosticsSuggestion(DiagnosticsSuggestion s)
+    {
+        string game = s.GameKey is null ? "" : $" для «{State.FindGame(s.GameKey)?.DisplayName ?? s.GameKey}»";
+        string msg = $"Драйвер AMD изменился: был {s.PreviousDriverVersion ?? "неизвестен"}, сейчас {s.CurrentDriverVersion}. " +
+                     $"Повторите диагностику (allyflow-diag.exe) и замеры{game}: поведение AFMF могло измениться.";
+        Journal.Warn(msg);
+        State.ShowNotice(NoticeLevel.Warning, "Рекомендуется диагностика", msg);
+    }
+
+    private static void OnUi(DispatcherQueue ui, Action a)
+    {
+        if (ui.HasThreadAccess) a();
+        else ui.TryEnqueue(() => a());
+    }
+
     public static void Shutdown()
     {
         Actions?.EndSessionOnExit();
-        try { FluidMotion?.Dispose(); } catch { /* best effort on exit */ }
+        try { Power?.Dispose(); } catch { /* best effort on exit */ }
+        try { WriterLock?.Dispose(); } catch { }
+        try { FluidMotion?.Dispose(); } catch { }
     }
 }
 
@@ -76,6 +162,4 @@ public static class AppPaths
 
     public static string JournalFile => Path.Combine(DataDir, "ui-journal.log");
     public static string SettingsFile => Path.Combine(DataDir, "app-settings.json");
-    public static string ProfilesDir => Path.Combine(DataDir, "profiles");
-    public static string SessionJournalFile => Path.Combine(DataDir, "session.json");
 }

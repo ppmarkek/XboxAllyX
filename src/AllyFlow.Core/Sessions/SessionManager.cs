@@ -1,5 +1,4 @@
 using System.Text.Json;
-using AllyFlow.Core.Adlx;
 using AllyFlow.Core.Contracts;
 using AllyFlow.Core.Storage;
 
@@ -152,6 +151,17 @@ public sealed class SessionManager : ISessionManager
 
     public void EmergencyDisable() => TryEmergencyDisable();
 
+    public ActiveSessionInfo? GetActiveSession()
+    {
+        lock (_lock)
+        {
+            SessionJournal? j = _active;
+            return j is null
+                ? null
+                : new ActiveSessionInfo(j.GameKey, j.ProcessId, j.PlannedValue, j.OriginalValue, j.StartedAt ?? j.Timestamp);
+        }
+    }
+
     /// <summary>Turns AFMF off on the session GPU (and the target GPU) and ends the session. False if the write failed.</summary>
     public bool TryEmergencyDisable()
     {
@@ -183,6 +193,7 @@ public sealed class SessionManager : ISessionManager
     {
         bool? carriedOriginal = null;
         DateTimeOffset? carriedStart = null;
+        DateTimeOffset? carriedSessionStart = null;
 
         SessionJournal? existing = _active ?? LoadJournal(out _);
         if (existing is not null)
@@ -194,6 +205,7 @@ public sealed class SessionManager : ISessionManager
                 // Re-apply within the same game session: keep the user's original value.
                 carriedOriginal = existing.OriginalValue;
                 carriedStart = existing.ProcessStartTime;
+                carriedSessionStart = existing.StartedAt ?? existing.Timestamp;
             }
             else if (_options.ProcessProbe.IsAlive(existing.ProcessId, existing.ProcessStartTime))
             {
@@ -235,19 +247,21 @@ public sealed class SessionManager : ISessionManager
         if (current is null) return SessionApplyResult.Unavailable;
 
         bool original = carriedOriginal ?? current.Value;
+        DateTimeOffset now = _options.TimeProvider.GetUtcNow();
         var journal = new SessionJournal
         {
             OriginalValue = original,
             PlannedValue = planned,
             GpuIndex = gpu.Index,
-            GpuUniqueId = (_controller as IGpuIdentityProvider)?.GetGpuUniqueId(gpu.Index),
+            GpuUniqueId = gpu.UniqueId,
             GpuName = gpu.Name,
             GpuDeviceId = gpu.DeviceId,
             DriverVersion = gpu.DriverVersion,
             GameKey = profile.Game.Key,
             ProcessId = pid,
             ProcessStartTime = carriedStart ?? _options.ProcessProbe.GetStartTime(pid),
-            Timestamp = _options.TimeProvider.GetUtcNow(),
+            Timestamp = now,
+            StartedAt = carriedSessionStart ?? now,
         };
 
         // Journal first (throws on I/O failure, before anything is changed).
@@ -294,9 +308,9 @@ public sealed class SessionManager : ISessionManager
     private GpuInfo? ResolveGpu(SessionJournal j)
     {
         IReadOnlyList<GpuInfo> gpus = _controller.GetGpus();
-        if (j.GpuUniqueId is int uid && _controller is IGpuIdentityProvider ids)
+        if (j.GpuUniqueId is int uid)
         {
-            var byId = gpus.FirstOrDefault(g => ids.GetGpuUniqueId(g.Index) == uid);
+            var byId = gpus.FirstOrDefault(g => g.UniqueId == uid);
             if (byId is not null) return byId;
         }
         return gpus.FirstOrDefault(g => g.Index == j.GpuIndex && SameModel(g, j))

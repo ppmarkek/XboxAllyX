@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using AllyFlow.App.Services;
 using AllyFlow.Core.Contracts;
+using AllyFlow.Metrics.PresentMon;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Dispatching;
 
@@ -30,6 +31,17 @@ public sealed class RunItem : ObservableObject
             Row("Мощность чипа", summary.ChipPowerW, "Вт"),
             Row("Мощность системы", summary.SystemPowerW, "Вт"),
         };
+        var notes = summary.Notes ?? Array.Empty<string>();
+        NotesText = notes.Count == 0 ? "" : "Почему «—»:\n" + string.Join("\n", notes.Select(n => "• " + n));
+    }
+
+    /// <summary>Run without frame capture (PresentMon missing / no rights): all metrics missing, rated by hand.</summary>
+    public static RunSummary ManualSummary(int pid, string processName, TimeSpan duration, GenerationMode mode,
+        PowerSource power, string reason)
+    {
+        var m = MetricValue<double>.Missing;
+        return new RunSummary(processName, pid, DateTimeOffset.Now, duration, power, mode, m, m, m, m, m, m, m, m,
+            [reason, "Замер не выполнялся: оцените шлейфы и отклик вручную и сохраните победителя."]);
     }
 
     private static MetricRow Row(string label, MetricValue<double> v, string unit, string format = "0.0") =>
@@ -40,6 +52,9 @@ public sealed class RunItem : ObservableObject
     public string Header { get; }
     public string ApplyText { get; }
     public IReadOnlyList<MetricRow> Metrics { get; }
+    /// <summary>Why values show «—» (from <see cref="RunSummary.Notes"/>); empty if none.</summary>
+    public string NotesText { get; }
+    public bool HasNotes => NotesText.Length > 0;
 
     public QualityRating? Rating
     {
@@ -59,6 +74,7 @@ public sealed class CompareViewModel : ObservableObject
     private bool _isRunning;
     private string _status = "Выберите режим и нажмите «Начать замер».";
     private string _processText = "";
+    private string _captureWarning = "";
     private double _progress;
     private DateTimeOffset _runStarted;
     private CancellationTokenSource? _cts;
@@ -96,6 +112,10 @@ public sealed class CompareViewModel : ObservableObject
     public bool NoGame => Game is null;
 
     public string ProcessText { get => _processText; private set => SetProperty(ref _processText, value); }
+
+    /// <summary>Russian reason why frames cannot be captured on this PC, or empty. Manual rating still works.</summary>
+    public string CaptureWarning { get => _captureWarning; private set { if (SetProperty(ref _captureWarning, value)) OnPropertyChanged(nameof(HasCaptureWarning)); } }
+    public bool HasCaptureWarning => CaptureWarning.Length > 0;
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
     public double Progress { get => _progress; private set => SetProperty(ref _progress, value); }
 
@@ -190,9 +210,9 @@ public sealed class CompareViewModel : ObservableObject
         }
 
         var state = AppServices.State;
-        if (state.ActiveSession is { } active && !string.Equals(active.Game.Key, game.Key, StringComparison.OrdinalIgnoreCase))
+        if (state.ActiveSession is { } active && !string.Equals(active.GameKey, game.Key, StringComparison.OrdinalIgnoreCase))
         {
-            Status = $"Идёт сессия другой игры ({active.Game.DisplayName}). Сначала восстановите её настройки.";
+            Status = $"Идёт сессия другой игры ({state.ActiveSessionName}). Сначала восстановите её настройки.";
             return;
         }
 
@@ -210,11 +230,17 @@ public sealed class CompareViewModel : ObservableObject
         };
         if (!canMeasure)
         {
-            Status = "Замер не начат: " + Texts.ApplyResult(apply) + ".";
+            Status = "Замер не начат: " + (AppServices.Actions.LastApplyError ?? Texts.ApplyResult(apply) + ".");
             return;
         }
 
         var duration = TimeSpan.FromSeconds(_durationSec);
+        RefreshCaptureWarning();
+        if (HasCaptureWarning)
+        {
+            AddManualRun(pid, game, duration, power, apply, CaptureWarning);
+            return;
+        }
         _cts = new CancellationTokenSource();
         _runStarted = DateTimeOffset.Now;
         IsRunning = true;
@@ -236,6 +262,12 @@ public sealed class CompareViewModel : ObservableObject
         {
             Status = "Замер отменён.";
         }
+        catch (PresentMonException ex)
+        {
+            var reason = Texts.CaptureError(ex);
+            AppServices.Journal.Error("Замер не удался: " + reason + (ex.StandardError is { Length: > 0 } se ? " " + se.Trim() : ""));
+            AddManualRun(pid, game, duration, power, apply, reason);
+        }
         catch (Exception ex)
         {
             Status = "Замер не удался: " + ex.Message;
@@ -252,6 +284,24 @@ public sealed class CompareViewModel : ObservableObject
     }
 
     public void Cancel() => _cts?.Cancel();
+
+    private void AddManualRun(int pid, GameEntry game, TimeSpan duration, PowerSource power, SessionApplyResult apply, string reason)
+    {
+        string name = game.DisplayName;
+        try { using var p = System.Diagnostics.Process.GetProcessById(pid); name = p.ProcessName; } catch { /* exited */ }
+        var item = new RunItem(++_runCounter, RunItem.ManualSummary(pid, name, duration, _testMode, power, reason), apply);
+        Runs.Insert(0, item);
+        RatingTarget = item;
+        Status = $"Замер кадров не выполнен (причина в прогоне {item.Number}). Режим «{Texts.Mode(_testMode)}»: {Texts.ApplyResult(apply)}. " +
+                 "Поиграйте в этом режиме, оцените шлейфы и отклик и сохраните победителя.";
+        AppServices.Journal.Warn($"Прогон без замера ({Texts.Mode(_testMode)}): {reason}");
+    }
+
+    private void RefreshCaptureWarning()
+    {
+        try { CaptureWarning = AppServices.MeasurementUnavailableReason() ?? ""; }
+        catch (Exception ex) { CaptureWarning = "Не удалось проверить PresentMon: " + ex.Message; }
+    }
 
     /// <summary>B: cancel a running measurement and restore the settings that were active before.</summary>
     public bool Revert()
@@ -327,6 +377,7 @@ public sealed class CompareViewModel : ObservableObject
         OnPropertyChanged(nameof(HasGame));
         OnPropertyChanged(nameof(NoGame));
         if (!IsRunning) FindProcess();
+        RefreshCaptureWarning();
     }
 
     private void UpdateProgress()

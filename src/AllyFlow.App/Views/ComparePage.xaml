@@ -24,6 +24,8 @@
                 <Border Style="{StaticResource CardStyle}">
                     <StackPanel Spacing="8">
                         <TextBlock Text="Шаг 1. Замер" Style="{StaticResource SectionTitleStyle}" />
+                        <InfoBar IsOpen="{x:Bind ViewModel.HasCaptureWarning, Mode=OneWay}" IsClosable="False" Severity="Warning"
+                                 Title="Замер кадров недоступен" Message="{x:Bind ViewModel.CaptureWarning, Mode=OneWay}" />
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <TextBlock Text="Режим:" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" Width="140" />
                             <RadioButton GroupName="cmpMode" Content="Без генерации" IsChecked="{x:Bind ViewModel.TestNone, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.IsIdle, Mode=OneWay}" />
@@ -105,6 +107,8 @@
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
+                                    <TextBlock Text="{x:Bind NotesText}" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap"
+                                               Visibility="{x:Bind HasNotes}" />
                                     <TextBlock Text="{x:Bind RatingText, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" />
                                     <StackPanel Orientation="Horizontal" Spacing="12">
                                         <Button Content="Оценить этот прогон" Click="RateRun_Click" />

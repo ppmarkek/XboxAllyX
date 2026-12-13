@@ -55,7 +55,7 @@ public static class FrameStatistics
 
         if (appTimes.Count == 0)
         {
-            notes.Add("No frames with a frame time for the selected process.");
+            notes.Add("PresentMon не записал ни одного кадра выбранного процесса: исходный FPS и время кадра не измерены.");
         }
         else
         {
@@ -67,8 +67,8 @@ public static class FrameStatistics
             {
                 // In-game FG presents generated frames through the same swap chain; without FrameType
                 // they cannot be told apart, so the present rate is not the source rate.
-                notes.Add("In-game generation: PresentMon did not mark generated frames (FrameType), " +
-                          "so presents include generated frames. SourceFps left missing; frame times describe present pacing.");
+                notes.Add("Генерация в игре: PresentMon не отметил сгенерированные кадры (FrameType), поэтому их нельзя " +
+                          "отделить от исходных. Исходный FPS не указан; время кадра описывает темп вывода всех кадров.");
             }
             else
             {
@@ -79,17 +79,17 @@ public static class FrameStatistics
         var displayedFps = MetricValue<double>.Missing;
         if (!hasDisplayColumn)
         {
-            notes.Add("CSV has no display columns (MsBetweenDisplayChange/DisplayedTime/Dropped); DisplayedFps missing.");
+            notes.Add("В данных PresentMon нет столбцов вывода на экран (MsBetweenDisplayChange/DisplayedTime/Dropped): отображаемый FPS не измерен.");
         }
         else if (mode == GenerationMode.Afmf && generated == 0)
         {
             notes.Add(hasFrameTypeColumn
-                ? "AFMF mode, but PresentMon reported no 'AMD AFMF' frames; driver frames are not visible. DisplayedFps missing."
-                : "AFMF mode without FrameType column; driver frames are not visible to PresentMon. DisplayedFps missing.");
+                ? "Режим AFMF, но PresentMon не увидел кадров «AMD AFMF»: кадры драйвера не видны, отображаемый FPS не измерен."
+                : "Режим AFMF без столбца FrameType: PresentMon не видит кадры драйвера, отображаемый FPS не измерен.");
         }
         else if (displayed.Count == 0)
         {
-            notes.Add("No displayed frames reported; DisplayedFps missing.");
+            notes.Add("PresentMon не сообщил о выведенных на экран кадрах: отображаемый FPS не измерен.");
         }
         else
         {

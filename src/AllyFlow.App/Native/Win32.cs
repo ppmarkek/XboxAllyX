@@ -1,30 +1,17 @@
 using System.Runtime.InteropServices;
 using System.Text;
-using AllyFlow.Core.Contracts;
 
 namespace AllyFlow.App.Native;
 
 /// <summary>Minimal Win32 P/Invoke surface used by the UI. Read-only queries plus hotkey/subclass for our own window.</summary>
 internal static class Win32
 {
-    // ---- Power ----
-    [StructLayout(LayoutKind.Sequential)]
-    private struct SYSTEM_POWER_STATUS
-    {
-        public byte ACLineStatus;
-        public byte BatteryFlag;
-        public byte BatteryLifePercent;
-        public byte SystemStatusFlag;
-        public int BatteryLifeTime;
-        public int BatteryFullLifeTime;
-    }
+    // ---- Message box (used before any XAML window exists) ----
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern int MessageBox(IntPtr hWnd, string text, string caption, uint type);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS status);
-
-    /// <summary>AC when on mains or unknown (desktop without battery).</summary>
-    public static PowerSource GetPowerSource() =>
-        GetSystemPowerStatus(out var s) && s.ACLineStatus == 0 ? PowerSource.Battery : PowerSource.AC;
+    public const uint MB_OK = 0x0;
+    public const uint MB_ICONINFORMATION = 0x40;
 
     // ---- Windows / processes ----
     public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);

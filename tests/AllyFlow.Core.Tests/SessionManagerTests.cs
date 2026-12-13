@@ -40,6 +40,42 @@ public sealed class SessionManagerTests : IDisposable
         Assert.False(fake.PeekEnabled(Amd));
         Assert.False(File.Exists(JournalPath));
         Assert.Null(sm.ActiveSession);
+        Assert.Null(sm.GetActiveSession());
+    }
+
+    [Fact]
+    public void GetActiveSession_reports_applied_and_original_and_keeps_start_on_reapply()
+    {
+        var fake = new FakeFluidMotionController(afmfInitiallyEnabled: false);
+        var sm = Create(fake);
+        Assert.Null(sm.GetActiveSession());
+
+        var started = _time.Now;
+        sm.Apply(Profiles.Make(), GamePid);
+        _time.Now = started.AddMinutes(5);
+        sm.Apply(Profiles.Make(mode: GenerationMode.None), GamePid); // same game session, new mode
+
+        var s = sm.GetActiveSession();
+        Assert.NotNull(s);
+        Assert.Equal(@"C:\Games\Hades\Hades.exe", s!.GameKey);
+        Assert.Equal(GamePid, s.ProcessId);
+        Assert.False(s.AppliedAfmfEnabled);
+        Assert.False(s.OriginalAfmfEnabled);
+        Assert.Equal(started, s.StartedAt);
+    }
+
+    [Fact]
+    public void Journal_without_StartedAt_from_older_build_falls_back_to_timestamp()
+    {
+        var fake = new FakeFluidMotionController(afmfInitiallyEnabled: false);
+        Create(fake).Apply(Profiles.Make(), GamePid);
+        var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(JournalPath))!.AsObject();
+        node.Remove("startedAt");
+        File.WriteAllText(JournalPath, node.ToJsonString());
+
+        var sm2 = Create(fake);
+        sm2.RecoverUnfinishedSession();
+        Assert.Equal(_time.Now, sm2.GetActiveSession()!.StartedAt);
     }
 
     [Fact]
@@ -165,6 +201,7 @@ public sealed class SessionManagerTests : IDisposable
         Assert.Equal(RecoveryResult.AdoptedRunningSession, sm2.LastRecoveryResult);
         Assert.True(fake.PeekEnabled(Amd));
         Assert.NotNull(sm2.ActiveSession);
+        Assert.Equal(new ActiveSessionInfo(@"C:\Games\Hades\Hades.exe", GamePid, true, false, _time.Now), sm2.GetActiveSession());
 
         Assert.Equal(SessionRestoreResult.Restored, sm2.EndSession());
         Assert.False(fake.PeekEnabled(Amd));

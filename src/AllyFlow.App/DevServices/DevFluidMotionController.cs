@@ -6,7 +6,7 @@ namespace AllyFlow.App.DevServices;
 public sealed class DevFluidMotionController : IFluidMotionController
 {
     private readonly GpuInfo _gpu = new(0, "AMD Radeon (заглушка разработки)", "1002", "150E",
-        "dev-0.0", "dev-0.0", IsIntegrated: true);
+        "dev-0.0", "dev-0.0", IsIntegrated: true, UniqueId: 1);
     private readonly object _gate = new();
     private bool _enabled;
 

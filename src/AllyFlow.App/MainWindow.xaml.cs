@@ -63,13 +63,19 @@ public sealed partial class MainWindow : Window
         AppServices.State.MinimizeRequested += Minimize;
         AppServices.State.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(AppState.ActiveSession))
+            if (e.PropertyName is nameof(AppState.ActiveSession) or nameof(AppState.ActiveSessionName))
             {
                 UpdateSessionBadge();
                 UpdatePolling();
             }
+            else if (e.PropertyName == nameof(AppState.Notice))
+            {
+                UpdateNotice();
+            }
         };
+        NoticeBar.Closed += (_, _) => AppServices.State.DismissNotice();
         UpdateSessionBadge();
+        UpdateNotice();
 
         Nav.SelectedItem = Nav.MenuItems[0];
     }
@@ -245,7 +251,26 @@ public sealed partial class MainWindow : Window
     private void UpdateSessionBadge()
     {
         var s = AppServices.State.ActiveSession;
-        SessionBadge.Text = s is null ? "" : $"● Сессия: {s.Game.DisplayName}";
+        SessionBadge.Text = s is null ? "" : $"● Сессия: {AppServices.State.ActiveSessionName}";
+    }
+
+    private void UpdateNotice()
+    {
+        var n = AppServices.State.Notice;
+        if (n is null)
+        {
+            NoticeBar.IsOpen = false;
+            return;
+        }
+        NoticeBar.Severity = n.Level switch
+        {
+            NoticeLevel.Error => InfoBarSeverity.Error,
+            NoticeLevel.Warning => InfoBarSeverity.Warning,
+            _ => InfoBarSeverity.Informational,
+        };
+        NoticeBar.Title = n.Title;
+        NoticeBar.Message = n.Message;
+        NoticeBar.IsOpen = true;
     }
 
     private void ApplyInputSettings(AppSettings s)

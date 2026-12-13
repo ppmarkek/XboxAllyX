@@ -20,7 +20,8 @@ public sealed class ProfileStoreTests : IDisposable
             new MetricValue<double>(91, MetricSource.Adlx),
             MetricValue<double>.Missing,
             new MetricValue<double>(17.5, MetricSource.Adlx),
-            new MetricValue<double>(21.0, MetricSource.Windows));
+            new MetricValue<double>(21.0, MetricSource.Windows),
+            ["Нет столбцов отображения: отображаемый FPS не измерен."]);
         return new GameProfile(
             new GameId(@"C:\Games\Hades\Hades.exe", "Hades — тест"),
             PowerSource.Battery,
@@ -39,7 +40,9 @@ public sealed class ProfileStoreTests : IDisposable
         Assert.Equal(expected.Mode, actual.Mode);
         Assert.Equal(expected.InGameRecommendations, actual.InGameRecommendations);
         Assert.Equal(expected.DriverVersionAtTest, actual.DriverVersionAtTest);
-        Assert.Equal(expected.Runs, actual.Runs); // records: value equality
+        // Records compare lists by reference, so compare Notes separately.
+        Assert.Equal(expected.Runs.Select(r => r with { Notes = [] }), actual.Runs.Select(r => r with { Notes = [] }));
+        Assert.Equal(expected.Runs.Select(r => r.Notes), actual.Runs.Select(r => r.Notes));
         Assert.Equal(expected.Rating, actual.Rating);
         Assert.Equal(expected.AfmfManuallyConfirmedAt, actual.AfmfManuallyConfirmedAt);
     }
@@ -59,6 +62,19 @@ public sealed class ProfileStoreTests : IDisposable
         string json = File.ReadAllText(FilePath);
         Assert.Contains("\"Afmf\"", json);        // enums as strings
         Assert.Contains("\"PresentMon\"", json);
+    }
+
+    [Fact]
+    public void Runs_without_notes_from_older_files_load_with_empty_notes()
+    {
+        new JsonProfileStore(FilePath).Save(FullProfile());
+        var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(FilePath))!;
+        root["profiles"]![0]!["runs"]![0]!.AsObject().Remove("notes");
+        File.WriteAllText(FilePath, root.ToJsonString());
+
+        var run = Assert.Single(Assert.Single(new JsonProfileStore(FilePath).LoadAll()).Runs);
+        Assert.NotNull(run.Notes);
+        Assert.Empty(run.Notes);
     }
 
     [Fact]

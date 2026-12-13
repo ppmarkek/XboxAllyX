@@ -44,6 +44,8 @@
 
                             <TextBlock Text="Время кадра: медиана / 99-й перцентиль" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
                             <TextBlock Text="{x:Bind ViewModel.FrameTimeText, Mode=OneWay}" Style="{StaticResource BodyTextStyle}" />
+                            <TextBlock Text="{x:Bind ViewModel.MissingNotesText, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}"
+                                       TextWrapping="Wrap" Visibility="{x:Bind ViewModel.HasMissingNotes, Mode=OneWay}" />
 
                             <TextBlock Text="Статус AFMF" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
                             <TextBlock Text="{x:Bind ViewModel.AfmfStateText, Mode=OneWay}" Style="{StaticResource ValueTextStyle}" />
