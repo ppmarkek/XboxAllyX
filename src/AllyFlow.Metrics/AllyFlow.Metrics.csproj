@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\AllyFlow.Core\AllyFlow.Core.csproj" />
@@ -8,6 +8,19 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AllyFlow.Metrics.Tests" />
+  </ItemGroup>
+
+  <!-- PresentMon exe is fetched by tools\fetch-presentmon.ps1 (gitignored). Copy it to output when present. -->
+  <ItemGroup>
+    <None Include="tools\presentmon\*.exe" Condition="Exists('tools\presentmon')">
+      <Link>tools\presentmon\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
 
 </Project>

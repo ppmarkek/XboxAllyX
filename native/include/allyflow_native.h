@@ -73,7 +73,8 @@ AF_API af_result   AF_CALL af_get_adlx_version(char* buf, int32_t buf_len);
 AF_API af_result AF_CALL af_get_gpu_count(int32_t* out_count);
 AF_API af_result AF_CALL af_get_gpu_info(int32_t gpu_index, af_gpu_info* out_info);
 
-/* AMD Fluid Motion Frames (IADLX3DAMDFluidMotionFrames). Scope is per-GPU global 3D setting. */
+/* AMD Fluid Motion Frames (IADLX3DAMDFluidMotionFrames). System-wide global 3D setting:
+ * ADLX exposes no per-GPU or per-game scope; gpu_index is only validated. */
 AF_API af_result AF_CALL af_afmf_is_supported(int32_t gpu_index, int32_t* out_supported);
 AF_API af_result AF_CALL af_afmf_is_enabled(int32_t gpu_index, int32_t* out_enabled);
 AF_API af_result AF_CALL af_afmf_set_enabled(int32_t gpu_index, int32_t enabled);
