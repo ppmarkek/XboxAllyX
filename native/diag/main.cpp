@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <io.h>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -121,18 +122,39 @@ struct SavedState {
     std::string created;
 };
 
-bool write_state(const std::string& path, const SavedState& s) {
-    FILE* f = nullptr;
-    if (fopen_s(&f, path.c_str(), "w") != 0 || !f) return false;
-    std::fprintf(f, "original_enabled=%d\napplied_enabled=%d\ngpu_index=%d\ncreated_utc=%s\n",
-                 s.original, s.applied, s.gpu, s.created.c_str());
-    bool ok = std::fflush(f) == 0;
-    return std::fclose(f) == 0 && ok;
+std::wstring widen(const std::string& s) {
+    int n = MultiByteToWideChar(CP_ACP, 0, s.c_str(), -1, nullptr, 0);
+    if (n <= 0) return L"";
+    std::wstring w(static_cast<size_t>(n), L'\0');
+    MultiByteToWideChar(CP_ACP, 0, s.c_str(), -1, &w[0], n);
+    w.resize(static_cast<size_t>(n - 1));
+    return w;
 }
 
+// Durable, atomic write: temp file, flush to disk, then rename over the target.
+// A crash leaves either no file, the old file, or the complete new file.
+bool write_state(const std::string& path, const SavedState& s) {
+    const std::string tmp = path + ".tmp";
+    FILE* f = nullptr;
+    if (fopen_s(&f, tmp.c_str(), "w") != 0 || !f) return false;
+    bool ok = std::fprintf(f, "original_enabled=%d\napplied_enabled=%d\ngpu_index=%d\ncreated_utc=%s\n",
+                           s.original, s.applied, s.gpu, s.created.c_str()) > 0;
+    ok = std::fflush(f) == 0 && ok;
+    ok = _commit(_fileno(f)) == 0 && ok;
+    ok = std::fclose(f) == 0 && ok;
+    if (ok) {
+        ok = MoveFileExW(widen(tmp).c_str(), widen(path).c_str(),
+                         MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    }
+    if (!ok) DeleteFileA(tmp.c_str());
+    return ok;
+}
+
+// True only if the file has every field with a valid value.
 bool read_state(const std::string& path, SavedState& s) {
     FILE* f = nullptr;
     if (fopen_s(&f, path.c_str(), "r") != 0 || !f) return false;
+    bool has_original = false, has_applied = false;
     char line[256];
     while (std::fgets(line, sizeof line, f)) {
         char* eq = std::strchr(line, '=');
@@ -140,13 +162,14 @@ bool read_state(const std::string& path, SavedState& s) {
         *eq = '\0';
         std::string key = line, val = eq + 1;
         while (!val.empty() && (val.back() == '\n' || val.back() == '\r')) val.pop_back();
-        if (key == "original_enabled") s.original = std::atoi(val.c_str());
-        else if (key == "applied_enabled") s.applied = std::atoi(val.c_str());
+        if (key == "original_enabled") { s.original = std::atoi(val.c_str()); has_original = true; }
+        else if (key == "applied_enabled") { s.applied = std::atoi(val.c_str()); has_applied = true; }
         else if (key == "gpu_index") s.gpu = std::atoi(val.c_str());
         else if (key == "created_utc") s.created = val;
     }
     std::fclose(f);
-    return s.original == 0 || s.original == 1;
+    return has_original && has_applied && (s.original == 0 || s.original == 1) &&
+           (s.applied == 0 || s.applied == 1) && s.original != s.applied;
 }
 
 bool file_exists(const std::string& p) {
@@ -172,6 +195,65 @@ bool restore_original(int gpu, int original, const std::string& path, std::strin
     return true;
 }
 
+// Leftover file from an interrupted run (PLAN stage 3): restore only if the
+// driver still holds the value this tool applied. Any other value means the
+// user (or another tool) changed it since, so the file is dropped untouched.
+// `action` is one of: restored, skipped_user_changed, kept.
+bool resolve_leftover(int gpu, const SavedState& s, const std::string& path, std::string& action,
+                      std::string& detail) {
+    action = "kept";
+    int cur = -1;
+    af_result r = af_afmf_is_enabled(gpu, &cur);
+    if (r != AF_OK) {
+        detail = std::string("read failed: ") + af_result_string(r) + " " + last_error() + "; state file kept";
+        return false;
+    }
+    if (cur != s.applied) {
+        DeleteFileA(path.c_str());
+        action = "skipped_user_changed";
+        detail = "user changed setting, restore skipped (current=" + std::to_string(cur) +
+                 ", applied=" + std::to_string(s.applied) + "); state file deleted";
+        return true;
+    }
+    if (!restore_original(gpu, s.original, path, detail)) {
+        detail += "; state file kept, next run retries";
+        return false;
+    }
+    action = "restored";
+    return true;
+}
+
+// ---------- Writer mutex ----------
+// Shared with the AllyFlow app: only one process changes AFMF at a time.
+const wchar_t* kWriterMutex = L"Local\\AllyFlow.AfmfWriter";
+HANDLE g_writer = nullptr;
+
+// Returns true if this process now owns the mutex. `detail` explains a refusal.
+bool acquire_writer(std::string& detail) {
+    if (g_writer) return true;
+    HANDLE h = CreateMutexW(nullptr, FALSE, kWriterMutex);
+    if (!h) {
+        detail = "cannot open mutex Local\\AllyFlow.AfmfWriter (error " + std::to_string(GetLastError()) + ")";
+        return false;
+    }
+    DWORD w = WaitForSingleObject(h, 0);
+    if (w == WAIT_OBJECT_0 || w == WAIT_ABANDONED) {  // abandoned: previous owner died; we own it now
+        g_writer = h;
+        return true;
+    }
+    CloseHandle(h);
+    detail = "another AllyFlow process (the app during a game session, or another allyflow-diag) "
+             "is changing AFMF; close it or end the session and retry";
+    return false;
+}
+
+void release_writer() {
+    if (!g_writer) return;
+    ReleaseMutex(g_writer);
+    CloseHandle(g_writer);
+    g_writer = nullptr;
+}
+
 // ---------- Ctrl+C safety ----------
 std::mutex g_mx;              // serializes native calls between main and ctrl handler threads
 bool g_toggle_active = false; // true while AFMF may differ from original
@@ -188,7 +270,9 @@ BOOL WINAPI on_console_ctrl(DWORD) {
                      ok ? "" : "; state file kept, next run will retry");
         g_toggle_active = false;
     }
-    af_shutdown();
+    // No af_shutdown() here: the main thread may be inside an unlocked read-only
+    // ADLX call. ExitProcess tears everything down; an owned writer mutex becomes
+    // abandoned, which the next owner treats as acquired.
     ExitProcess(130);
 }
 
@@ -310,22 +394,40 @@ int main(int argc, char** argv) {
         j.str("selection_reason", reason);
         std::printf("Selected GPU: [%d] (%s)\n", selected, reason);
 
+        // ---- Writer mutex: held from leftover restore through the toggle test ----
+        std::string mutex_detail;
+        const bool need_writer = leftover || toggle;
+        const bool have_writer = need_writer && acquire_writer(mutex_detail);
+        if (need_writer && !have_writer)
+            std::printf("\nAFMF writer lock busy: %s\n", mutex_detail.c_str());
+
         // ---- Leftover restore from an interrupted toggle test ----
         if (leftover) {
             SavedState s;
-            std::string detail;
+            std::string detail, action = "kept";
             bool ok = false;
-            if (!read_state(state_path, s)) detail = "state file unreadable; kept for manual check";
-            else ok = restore_original(s.gpu >= 0 ? s.gpu : selected, s.original, state_path, detail);
+            bool corrupt = false;
+            if (!have_writer) {
+                detail = "writer lock busy (" + mutex_detail + "); state file kept, rerun later";
+            } else if (!read_state(state_path, s)) {
+                corrupt = true;
+                detail = "state file is empty or corrupt; nothing restored. Check AFMF in AMD Software > Gaming > "
+                         "Graphics, set it the way you want, then delete " + state_path + " and rerun";
+            } else {
+                ok = resolve_leftover(s.gpu >= 0 ? s.gpu : selected, s, state_path, action, detail);
+            }
             j.begin_obj("leftover_restore");
             j.str("state_file", state_path);
             j.num("original_enabled", (long long)s.original);
             j.num("applied_enabled", (long long)s.applied);
             j.str("created_utc", s.created);
+            j.boolean("corrupt", corrupt);
+            j.str("action", action);
             j.boolean("ok", ok);
             j.str("detail", detail);
             j.end_obj();
-            std::printf("\nLeftover restore file found (%s): %s - %s\n", state_path.c_str(), ok ? "OK" : "FAILED", detail.c_str());
+            std::printf("\nLeftover restore file found (%s): %s [%s] - %s\n", state_path.c_str(), ok ? "OK" : "FAILED",
+                        action.c_str(), detail.c_str());
             if (!ok) exit_code = 1;
         } else {
             j.null("leftover_restore");
@@ -424,10 +526,12 @@ int main(int argc, char** argv) {
             std::printf("\nToggle test (changes the driver setting, then restores it):\n");
             bool pass = false;
             std::string detail;
-            if (std::strcmp(state, "unavailable") == 0) {
+            if (!have_writer) {
+                detail = "refusing to toggle: " + mutex_detail;
+            } else if (std::strcmp(state, "unavailable") == 0) {
                 detail = "AFMF unavailable; nothing toggled";
             } else if (file_exists(state_path)) {
-                detail = "leftover state file could not be cleared; refusing to toggle";
+                detail = "leftover state file " + state_path + " still present (see leftover restore above); refusing to toggle";
             } else {
                 const int original = enabled;
                 const int target = !original;
@@ -498,6 +602,7 @@ int main(int argc, char** argv) {
             std::printf("  result: %s - %s\n", pass ? "PASS" : "FAIL", detail.c_str());
             if (!pass) exit_code = 1;
         }
+        release_writer();
     }
 
     j.end_obj();

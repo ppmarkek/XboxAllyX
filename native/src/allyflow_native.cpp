@@ -130,9 +130,15 @@ AF_API af_result AF_CALL af_init(void) {
         return fail(AF_ERR_ADLX_UNAVAILABLE, "ADLX Initialize (amdadlx64.dll missing or driver incompatible)", ar);
     }
     g_adlx = h;
-    IADLXGPUListPtr list;
-    ar = sys()->GetGPUs(&list);
-    if (ADLX_FAILED(ar) || !list || list->Size() == 0) {
+    adlx_uint gpu_count = 0;
+    {
+        // Scoped so the list is released while amdadlx64.dll is still loaded;
+        // af_shutdown() below unloads it.
+        IADLXGPUListPtr list;
+        ar = sys()->GetGPUs(&list);
+        if (ADLX_SUCCEEDED(ar) && list) gpu_count = list->Size();
+    }
+    if (gpu_count == 0) {
         af_shutdown();
         return fail(AF_ERR_NO_AMD_GPU, "ADLX reports no AMD GPU", ar);
     }

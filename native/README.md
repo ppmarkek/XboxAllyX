@@ -35,18 +35,30 @@ Copy `out\bin\allyflow-diag.exe` and `out\bin\AllyFlow.Native.dll` into one fold
 
 - Default mode only reads: adapters, versions, exposed ADLX interfaces, AFMF support and
   state, optional AFMF parameters, one metrics sample.
-- `--toggle-test` **changes the real AMD driver setting**. It writes the original value to
-  `%LOCALAPPDATA%\AllyFlow\diag-afmf-restore.txt` first, flips AFMF, re-reads, restores,
-  re-reads, and prints PASS/FAIL. Ctrl+C or closing the console restores the original value.
-  If the process is killed anyway, the next run of the tool (any mode) finds the file and
-  restores the original value before doing anything else. The file is deleted only after a
-  verified restore. Override the path with `--state-file <file>`.
+- `--toggle-test` **changes the real AMD driver setting**. It writes the original and the
+  applied value to `%LOCALAPPDATA%\AllyFlow\diag-afmf-restore.txt` first (temp file, flushed
+  to disk, then renamed over the target, so the file is either complete or absent), flips
+  AFMF, re-reads, restores, re-reads, and prints PASS/FAIL. Ctrl+C or closing the console
+  restores the original value. Override the path with `--state-file <file>`.
+- If the process is killed anyway, the next run of the tool (any mode) handles the leftover
+  file before anything else, following PLAN stage 3:
+  - current value equals the saved applied value: restore the original, verify, delete the file;
+  - current value differs: the user changed the setting since, so nothing is written, the file
+    is deleted, and the tool reports `user changed setting, restore skipped`;
+  - file empty or corrupt: nothing is written and the file is kept. Check AFMF in AMD Software >
+    Gaming > Graphics, set it as you want, delete the file, and rerun. The toggle test refuses
+    to run while the file exists.
+- The leftover restore and the whole toggle test hold the named mutex
+  `Local\AllyFlow.AfmfWriter`, which the AllyFlow app also holds during a game session. If
+  another process holds it, the tool keeps any leftover file and refuses to toggle, with a
+  message saying so. Read-only runs without a leftover file never take the mutex.
 - `--gpu <index>` picks an ADLX GPU index; by default the first integrated AMD GPU is used.
 - Close games before the toggle test. Whether a running game picks up the change without a
   restart has to be checked by hand in the game.
 
-Exit codes: 0 OK, 1 toggle test or leftover restore failed, 2 ADLX unavailable,
-3 JSON file not writable, 64 bad arguments.
+Exit codes: 0 OK (including a leftover skipped because the user changed the setting),
+1 toggle test failed or refused, or leftover file not resolved (corrupt, lock busy, restore
+failed), 2 ADLX unavailable, 3 JSON file not writable, 64 bad arguments.
 
 ## JSON report fields
 
@@ -59,7 +71,7 @@ Exit codes: 0 OK, 1 toggle test or leftover restore failed, 2 ADLX unavailable,
 | `adlx.error` | Detail when init failed. |
 | `gpus[]` | AMD GPUs in ADLX order: `index` (the `gpu_index` used by the API), `name`, `vendor_id`, `device_id`, `driver_version`, `adrenalin_version` (empty if the driver lacks `IADLXGPU2`), `unique_id`, `is_integrated`, `vram_mb`. ADLX lists only AMD GPUs. |
 | `selected_gpu_index`, `selection_reason` | GPU used for AFMF and metrics. |
-| `leftover_restore` | `null`, or the result of restoring a setting left over by an interrupted toggle test (`original_enabled`, `applied_enabled`, `ok`, `detail`). |
+| `leftover_restore` | `null`, or the handling of a file left over by an interrupted toggle test: `original_enabled`, `applied_enabled`, `created_utc`, `corrupt`, `action` (`restored`, `skipped_user_changed`, or `kept`), `ok`, `detail`. |
 | `interfaces` | ADLX interface versions the installed driver exposes (`true`/`false`). `IADLX3DAMDFluidMotionFrames1` is required for the optional AFMF 2 parameters. |
 | `afmf.scope` | The ADLX AFMF API takes no GPU or application, so the setting is treated as global. |
 | `afmf.is_supported`, `afmf.is_enabled` | Raw ADLX values; `null` when the call failed or was skipped (`*_result` gives the reason). |
