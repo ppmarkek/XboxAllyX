@@ -28,7 +28,7 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="ctl:ButtonHint">
-                    <Button Style="{StaticResource AfHintButtonStyle}" Click="Hint_Click"
+                    <Button Style="{StaticResource AfHintButtonStyle}" Click="Hint_Click" AllowFocusOnInteraction="False"
                             AutomationProperties.Name="{x:Bind AutomationName}">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <ctl:GlyphCap ButtonName="{x:Bind Button}" />

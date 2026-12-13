@@ -19,12 +19,9 @@
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <TextBlock x:Name="BrandBlock" Text="Ally Flow" Style="{StaticResource AfTextLabel}"
-                   FontFamily="{StaticResource AfFontDisplay}" FontSize="18"
-                   Foreground="{ThemeResource AfTextSecondaryBrush}" />
-
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AfSpace2}" VerticalAlignment="Center"
-                    HorizontalAlignment="Center">
+        <ScrollViewer Grid.Column="0" Grid.ColumnSpan="2" HorizontalScrollMode="Enabled"
+                      HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource AfSpace2}" VerticalAlignment="Center">
             <Button x:Name="PrevButton" Style="{StaticResource AfHintButtonStyle}" Padding="8,0" Click="Prev_Click"
                     AutomationProperties.Name="Предыдущая вкладка (LB)">
                 <ctl:GlyphCap ButtonName="LB" />
@@ -37,6 +34,7 @@
             </Button>
         </StackPanel>
 
+        </ScrollViewer>
         <ContentPresenter x:Name="TrailingHost" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" />
     </Grid>
 </UserControl>

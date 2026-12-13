@@ -23,8 +23,10 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="Библиотека" Style="{StaticResource AfTextTitle}" />
-                <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.CountText, Mode=OneWay}" Style="{StaticResource AfTextCaption}"
-                           VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16">
+                    <TextBlock Text="{x:Bind ViewModel.CountText, Mode=OneWay}" Style="{StaticResource AfTextCaption}" VerticalAlignment="Center" />
+                    <Button Content="＋ Добавить игру" Click="OpenAdd_Click" />
+                </StackPanel>
             </Grid>
 
             <!-- Negative margin + padding: room for the 1.04 focus lift and the ring without clipping at the edges. -->
@@ -67,7 +69,11 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <TextBlock Grid.ColumnSpan="2" Text="Добавить игру" Style="{StaticResource AfTextTitle}" />
+            <TextBlock Text="Добавить игру" Style="{StaticResource AfTextTitle}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+                <Button Content="Обновить список" Click="Refresh_Click" />
+                <Button Content="Назад" Click="CloseAdd_Click" />
+            </StackPanel>
 
             <!-- Left: running windows, 72 epx rows -->
             <Grid Grid.Row="1" RowSpacing="{StaticResource AfSpace3}">

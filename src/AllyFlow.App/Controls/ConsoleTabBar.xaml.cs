@@ -121,16 +121,12 @@ public sealed partial class ConsoleTabBar : UserControl
             };
             if (style is not null) header.Style = style;
             AutomationProperties.SetName(header, tab.Title);
-            header.Checked += Header_Checked;
+            int index = i;
+            header.Checked += (_, _) => { if (!_syncing) SelectedIndex = index; };
+            header.Click += (_, _) => header.StartBringIntoView();
             _headers.Add(header);
             TabsHost.Children.Add(header);
         }
-    }
-
-    private void Header_Checked(object sender, RoutedEventArgs e)
-    {
-        if (_syncing || sender is not RadioButton { Tag: int i }) return;
-        SelectedIndex = i;
     }
 
     private void OnSelectedIndexChanged(int oldIndex, int newIndex)

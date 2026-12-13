@@ -41,6 +41,16 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         Title = "Ally Flow";
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(TitleStrip);
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "AllyFlow.ico"));
+        var title = AppWindow.TitleBar;
+        title.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+        title.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+        title.ButtonForegroundColor = Microsoft.UI.Colors.White;
+        title.ButtonInactiveForegroundColor = Microsoft.UI.Colors.LightGray;
+        title.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(255, 49, 62, 94);
+        title.ButtonHoverForegroundColor = Microsoft.UI.Colors.White;
         DevBanner.Visibility = AppServices.UsesDevServices ? Visibility.Visible : Visibility.Collapsed;
 
         if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.Maximize();
@@ -185,7 +195,11 @@ public sealed partial class MainWindow : Window
             case GamepadAction.Down: MoveFocus(FocusNavigationDirection.Down); break;
             case GamepadAction.Left: MoveFocus(FocusNavigationDirection.Left); break;
             case GamepadAction.Right: MoveFocus(FocusNavigationDirection.Right); break;
-            case GamepadAction.Accept: InvokeFocused(); break;
+            case GamepadAction.Accept:
+                if (FocusManager.GetFocusedElement(Content.XamlRoot) is not Control)
+                    FocusPageDefault();
+                InvokeFocused();
+                break;
             case GamepadAction.Back: Back(); break;
             case GamepadAction.PrevTab: TabBar.MovePrevious(); break;
             case GamepadAction.NextTab: TabBar.MoveNext(); break;
@@ -194,6 +208,9 @@ public sealed partial class MainWindow : Window
 
     private void HintBar_HintInvoked(object? sender, ButtonHintEventArgs e)
     {
+        var focused = FocusManager.GetFocusedElement(Content.XamlRoot) as DependencyObject;
+        if (e.Hint.Button is "A" or "X" && !ConsoleHints.IsWithin(focused, ContentFrame))
+            FocusPageDefault();
         GamepadAction? action = e.Hint.Button switch
         {
             "A" => GamepadAction.Accept,
@@ -305,7 +322,7 @@ public sealed partial class MainWindow : Window
             VirtualKey.Left when !typing => GamepadAction.Left,
             VirtualKey.Right when !typing => GamepadAction.Right,
             VirtualKey.Escape => GamepadAction.Back,
-            VirtualKey.Enter when !typing => GamepadAction.Accept,
+            VirtualKey.Enter when !typing && FocusManager.GetFocusedElement(Content.XamlRoot) is not ButtonBase => GamepadAction.Accept,
             VirtualKey.PageUp => GamepadAction.PrevTab,
             VirtualKey.PageDown => GamepadAction.NextTab,
             VirtualKey.X when !typing => GamepadAction.X,

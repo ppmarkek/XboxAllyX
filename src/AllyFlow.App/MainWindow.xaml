@@ -17,6 +17,20 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <StackPanel>
+        <Grid x:Name="TitleStrip" Height="48" Padding="24,0,158,0">
+            <Grid.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <GradientStop Color="#1C2946" Offset="0"/>
+                    <GradientStop Color="#14182A" Offset="0.42"/>
+                    <GradientStop Color="#101321" Offset="1"/>
+                </LinearGradientBrush>
+            </Grid.Background>
+            <StackPanel Orientation="Horizontal" Spacing="11" VerticalAlignment="Center">
+                <Image Source="ms-appx:///AllyFlow.png" Width="28" Height="28"/>
+                <TextBlock Text="Ally Flow" FontSize="18" FontWeight="SemiBold" Foreground="#F5F8FF" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
         <Border x:Name="DevBanner" Background="{ThemeResource AfStateUnconfirmedBrush}" Padding="32,6" Visibility="Collapsed">
             <Grid ColumnSpacing="10">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -28,6 +42,7 @@
             </Grid>
         </Border>
 
+        </StackPanel>
         <ctl:ConsoleTabBar x:Name="TabBar" Grid.Row="1" SelectionChanged="TabBar_SelectionChanged">
             <ctl:ConsoleTabBar.TrailingContent>
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AfSpace4}" VerticalAlignment="Center">

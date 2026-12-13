@@ -155,6 +155,10 @@ public sealed partial class LibraryPage : Page, IConsolePage
 
     // ---------------- Add state ----------------
 
+    private void OpenAdd_Click(object sender, RoutedEventArgs e) => OpenAdd();
+    private void CloseAdd_Click(object sender, RoutedEventArgs e) => CloseAdd();
+    private void Refresh_Click(object sender, RoutedEventArgs e) => ViewModel.RefreshRunning();
+
     private void OpenAdd()
     {
         ViewModel.OpenAddPanel();
