@@ -10,7 +10,7 @@ public enum GamepadPollMode
 {
     /// <summary>No polling at all (window in background and no active session).</summary>
     Stopped,
-    /// <summary>Window in foreground: UI navigation + panic combo, ~30 Hz.</summary>
+    /// <summary>Window in foreground: UI navigation + panic combo, ~60 Hz.</summary>
     Foreground,
     /// <summary>Window minimized / in background during a session: panic combo only, 10 Hz, no UI work.</summary>
     ComboOnly,
@@ -19,7 +19,7 @@ public enum GamepadPollMode
 /// <summary>Polls XInput on a thread-pool timer and raises navigation actions on the UI thread.</summary>
 public sealed class GamepadService : IDisposable
 {
-    private const int ForegroundIntervalMs = 33;
+    private const int ForegroundIntervalMs = 16;
     private const int BackgroundIntervalMs = 100;
     private const int RescanIntervalMs = 2000;
     private const int RepeatDelayMs = 400;
@@ -32,7 +32,9 @@ public sealed class GamepadService : IDisposable
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly long[] _nextRepeat = new long[4];
     private int _ticking;
-    private int _slot = -1;
+    private readonly bool[] _connected = new bool[4];
+    private volatile bool _hasController;
+    public event Action<bool>? ConnectionChanged;
     private long _nextScanAt;
     private GamepadButtons _prev;
     private bool _prevUp, _prevDown, _prevLeft, _prevRight;
@@ -52,7 +54,7 @@ public sealed class GamepadService : IDisposable
     public GamepadButtons PanicCombo { get; set; }
     public int PanicHoldMs { get; set; } = 1000;
     public GamepadPollMode Mode => _mode;
-    public bool IsConnected => _slot >= 0;
+    public bool IsConnected => _hasController;
 
     public void SetMode(GamepadPollMode mode)
     {
@@ -80,17 +82,38 @@ public sealed class GamepadService : IDisposable
         {
             var mode = _mode;
             if (mode == GamepadPollMode.Stopped) return;
-            if (!TryRead(out var state)) return;
-
-            var buttons = (GamepadButtons)state.Gamepad.wButtons;
-            if (state.Gamepad.bLeftTrigger > TriggerThreshold) buttons |= GamepadButtons.LT;
-            if (state.Gamepad.bRightTrigger > TriggerThreshold) buttons |= GamepadButtons.RT;
-
             long now = _clock.ElapsedMilliseconds;
-            CheckPanicCombo(buttons, now);
+            bool scan = now >= _nextScanAt;
+            if (scan) _nextScanAt = now + RescanIntervalMs;
+            GamepadButtons buttons = 0;
+            bool any = false, panicHeld = false;
+            for (int i = 0; i < _connected.Length; ++i)
+            {
+                if (!scan && !_connected[i]) continue;
+                _connected[i] = XInput.XInputGetState((uint)i, out var state) == XInput.ERROR_SUCCESS;
+                if (!_connected[i]) continue;
+                any = true;
+                var pad = state.Gamepad;
+                var keys = (GamepadButtons)pad.wButtons;
+                if (pad.bLeftTrigger > TriggerThreshold) keys |= GamepadButtons.LT;
+                if (pad.bRightTrigger > TriggerThreshold) keys |= GamepadButtons.RT;
+                // Emergency combinations must be held on one physical controller.
+                panicHeld |= PanicCombo != 0 && (keys & PanicCombo) == PanicCombo;
+                if (pad.sThumbLY > StickThreshold) keys |= GamepadButtons.DPadUp;
+                if (pad.sThumbLY < -StickThreshold) keys |= GamepadButtons.DPadDown;
+                if (pad.sThumbLX < -StickThreshold) keys |= GamepadButtons.DPadLeft;
+                if (pad.sThumbLX > StickThreshold) keys |= GamepadButtons.DPadRight;
+                buttons |= keys;
+            }
+            if (_hasController != any)
+            {
+                _hasController = any;
+                _ui.TryEnqueue(() => ConnectionChanged?.Invoke(any));
+            }
+            CheckPanicCombo(panicHeld ? PanicCombo : GamepadButtons.None, now);
 
             if (mode == GamepadPollMode.Foreground && !IsHoldingCombo(buttons))
-                Navigate(buttons, state.Gamepad, now);
+                Navigate(buttons, now);
 
             _prev = buttons;
         }
@@ -103,33 +126,6 @@ public sealed class GamepadService : IDisposable
         {
             Volatile.Write(ref _ticking, 0);
         }
-    }
-
-    private bool TryRead(out XInput.XINPUT_STATE state)
-    {
-        state = default;
-        long now = _clock.ElapsedMilliseconds;
-        if (_slot >= 0)
-        {
-            if (XInput.XInputGetState((uint)_slot, out state) == XInput.ERROR_SUCCESS) return true;
-            _slot = -1;
-            _nextScanAt = now + RescanIntervalMs;
-            return false;
-        }
-
-        // XInputGetState on empty slots is slow, so rescan rarely.
-        if (now < _nextScanAt) return false;
-        _nextScanAt = now + RescanIntervalMs;
-        for (uint i = 0; i < 4; i++)
-        {
-            if (XInput.XInputGetState(i, out state) == XInput.ERROR_SUCCESS)
-            {
-                _slot = (int)i;
-                _prev = (GamepadButtons)state.Gamepad.wButtons; // no edge on connect
-                return false;
-            }
-        }
-        return false;
     }
 
     /// <summary>While 2+ combo buttons are held, suppress navigation so LB/RB/View don't switch tabs mid-combo.</summary>
@@ -156,12 +152,12 @@ public sealed class GamepadService : IDisposable
         }
     }
 
-    private void Navigate(GamepadButtons b, XInput.XINPUT_GAMEPAD pad, long now)
+    private void Navigate(GamepadButtons b, long now)
     {
-        bool up = b.HasFlag(GamepadButtons.DPadUp) || pad.sThumbLY > StickThreshold;
-        bool down = b.HasFlag(GamepadButtons.DPadDown) || pad.sThumbLY < -StickThreshold;
-        bool left = b.HasFlag(GamepadButtons.DPadLeft) || pad.sThumbLX < -StickThreshold;
-        bool right = b.HasFlag(GamepadButtons.DPadRight) || pad.sThumbLX > StickThreshold;
+        bool up = b.HasFlag(GamepadButtons.DPadUp);
+        bool down = b.HasFlag(GamepadButtons.DPadDown);
+        bool left = b.HasFlag(GamepadButtons.DPadLeft);
+        bool right = b.HasFlag(GamepadButtons.DPadRight);
 
         Direction(0, up, ref _prevUp, GamepadAction.Up, now);
         Direction(1, down, ref _prevDown, GamepadAction.Down, now);
@@ -192,7 +188,10 @@ public sealed class GamepadService : IDisposable
         prevHeld = held;
     }
 
-    private void Raise(GamepadAction a) => _ui.TryEnqueue(() => ActionRaised?.Invoke(a));
+    private void Raise(GamepadAction a) => _ui.TryEnqueue(() =>
+    {
+        if (_mode == GamepadPollMode.Foreground) ActionRaised?.Invoke(a);
+    });
 
     public void Dispose()
     {

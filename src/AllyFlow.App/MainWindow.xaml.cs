@@ -53,12 +53,12 @@ public sealed partial class MainWindow : Window
         title.ButtonHoverForegroundColor = Microsoft.UI.Colors.White;
         DevBanner.Visibility = AppServices.UsesDevServices ? Visibility.Visible : Visibility.Collapsed;
 
-        if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.Maximize();
+        _gamepad = new GamepadService(DispatcherQueue);
+        _gamepad.ConnectionChanged += connected => PadStatus.Text = connected
+            ? "Геймпад подключён" : "Нет геймпада · выберите режим Gamepad";
         AppWindow.Changed += OnAppWindowChanged;
         Activated += OnActivated;
         Closed += OnClosed;
-
-        _gamepad = new GamepadService(DispatcherQueue);
         _gamepad.ActionRaised += OnGamepadAction;
         _gamepad.PanicComboTriggered += () => AppServices.Actions.EmergencyDisable("сочетание на геймпаде");
 
@@ -95,6 +95,27 @@ public sealed partial class MainWindow : Window
         TabBar.Tabs = Pages.Select(p => new ConsoleTab(p.Title, p.Tag)).ToList();
         _focusPageOnNavigate = true;
         TabBar.SelectedIndex = 0;
+        RootGrid.Loaded += OnShellLoaded;
+    }
+
+    private void OnShellLoaded(object sender, RoutedEventArgs args)
+    {
+        RootGrid.Loaded -= OnShellLoaded;
+        ToggleScreen();
+        UpdatePolling();
+    }
+
+    private void ToggleScreen_Click(object sender, RoutedEventArgs e) => ToggleScreen();
+    private void Exit_Click(object sender, RoutedEventArgs e) => Close();
+    private void Minimize_Click(object sender, RoutedEventArgs e) => Minimize();
+
+    private void ToggleScreen()
+    {
+        bool full = AppWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen;
+        AppWindow.SetPresenter(full ? AppWindowPresenterKind.FullScreen : AppWindowPresenterKind.Default);
+        ScreenToggle.Content = full ? "В окно · F11" : "На весь экран";
+        WindowActions.Margin = new Thickness(0, 0, full ? 12 : 150, 0);
+        MinButton.Visibility = ExitButton.Visibility = full ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---------------- Navigation ----------------
@@ -314,6 +335,32 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void RootGrid_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (e.Key == VirtualKey.F11)
+        {
+            e.Handled = true;
+            if (!e.KeyStatus.WasKeyDown) ToggleScreen();
+            return;
+        }
+        GamepadAction? pad = e.Key switch
+        {
+            VirtualKey.GamepadLeftShoulder => GamepadAction.PrevTab,
+            VirtualKey.GamepadRightShoulder => GamepadAction.NextTab,
+            VirtualKey.GamepadA => GamepadAction.Accept,
+            VirtualKey.GamepadB => GamepadAction.Back,
+            VirtualKey.GamepadX => GamepadAction.X,
+            VirtualKey.GamepadY => GamepadAction.Y,
+            VirtualKey.GamepadDPadUp => GamepadAction.Up,
+            VirtualKey.GamepadDPadDown => GamepadAction.Down,
+            VirtualKey.GamepadDPadLeft => GamepadAction.Left,
+            VirtualKey.GamepadDPadRight => GamepadAction.Right,
+            _ => null
+        };
+        if (pad is { } mapped)
+        {
+            e.Handled = true;
+            if (!_gamepad.IsConnected && !e.KeyStatus.WasKeyDown) Dispatch(mapped);
+            return;
+        }
         bool typing = FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox;
         GamepadAction? action = e.Key switch
         {
@@ -339,6 +386,7 @@ public sealed partial class MainWindow : Window
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
         _isActive = args.WindowActivationState != WindowActivationState.Deactivated;
+        if (_isActive) _isMinimized = false;
         if (_isActive) AppServices.State.RefreshPower();
         UpdatePolling();
         // Coming back from the game (or any other window) must not leave the controller without a focused element.
@@ -373,7 +421,11 @@ public sealed partial class MainWindow : Window
     private void Minimize()
     {
         if (AppWindow.Presenter is OverlappedPresenter p) p.Minimize();
+        else ShowWindow(WinRT.Interop.WindowNative.GetWindowHandle(this), 6);
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hwnd, int command);
 
     private void UpdateSessionBadge()
     {

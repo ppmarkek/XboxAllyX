@@ -1,6 +1,6 @@
 # Ally Flow
 
-**[Скачать установщик Windows x64](https://github.com/ppmarkek/XboxAllyX/releases/download/v0.1.0-beta.3/AllyFlow-Setup-x64.exe)**
+**[Скачать установщик Windows x64](https://github.com/ppmarkek/XboxAllyX/releases/download/v0.1.0-beta.4/AllyFlow-Setup-x64.exe)**
 Запустите установщик и откройте Ally Flow через меню «Пуск» или ярлык на рабочем столе.
 Распаковка и отдельная установка .NET не нужны. Сборка без цифровой подписи.
 Если антивирус сообщает об угрозе, не отключайте защиту. Сохраните название обнаружения и путь к файлу.

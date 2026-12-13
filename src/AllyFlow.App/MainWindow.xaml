@@ -18,7 +18,7 @@
         </Grid.RowDefinitions>
 
         <StackPanel>
-        <Grid x:Name="TitleStrip" Height="48" Padding="24,0,158,0">
+        <Grid Height="48">
             <Grid.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                     <GradientStop Color="#1C2946" Offset="0"/>
@@ -26,9 +26,17 @@
                     <GradientStop Color="#101321" Offset="1"/>
                 </LinearGradientBrush>
             </Grid.Background>
+            <Grid x:Name="TitleStrip" Background="Transparent" Margin="0,0,300,0" Padding="24,0,0,0">
             <StackPanel Orientation="Horizontal" Spacing="11" VerticalAlignment="Center">
                 <Image Source="ms-appx:///AllyFlow.png" Width="28" Height="28"/>
                 <TextBlock Text="Ally Flow" FontSize="18" FontWeight="SemiBold" Foreground="#F5F8FF" VerticalAlignment="Center"/>
+                <TextBlock x:Name="PadStatus" Text="Нет геймпада · выберите режим Gamepad" FontSize="14" Foreground="#AEC4EF" VerticalAlignment="Center"/>
+            </StackPanel>
+            </Grid>
+            <StackPanel x:Name="WindowActions" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8" Margin="0,0,150,0">
+                <Button x:Name="ScreenToggle" Click="ToggleScreen_Click" Content="На весь экран" MinHeight="36" Padding="12,3" FontSize="14" />
+                <Button x:Name="MinButton" Click="Minimize_Click" Visibility="Collapsed" Content="—" AutomationProperties.Name="Свернуть" MinHeight="36" Padding="12,3"/>
+                <Button x:Name="ExitButton" Click="Exit_Click" Visibility="Collapsed" Content="✕" AutomationProperties.Name="Закрыть" MinHeight="36" Padding="12,3"/>
             </StackPanel>
         </Grid>
         <Border x:Name="DevBanner" Background="{ThemeResource AfStateUnconfirmedBrush}" Padding="32,6" Visibility="Collapsed">
