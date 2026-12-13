@@ -44,11 +44,15 @@ public static class FrameStatistics
     {
         var notes = new List<string>();
         var appTimes = new List<double>(frames.Count);
-        int generated = 0, displayed = 0;
+        int generated = 0, displayed = 0, afmf = 0;
         double appMs = 0, displayMs = 0;
         foreach (var frame in frames)
         {
-            if (frame.IsGenerated) generated++;
+            if (frame.IsGenerated)
+            {
+                generated++;
+                if (string.Equals(frame.FrameType?.Trim(), "AMD AFMF", StringComparison.OrdinalIgnoreCase)) afmf++;
+            }
             else if (frame.FrameTimeMs is double ms && ms > 0 && double.IsFinite(ms))
             {
                 appTimes.Add(ms);
@@ -88,12 +92,16 @@ public static class FrameStatistics
             }
         }
 
+        if (afmf > 0)
+            notes.Insert(0, $"PresentMon зафиксировал кадры AMD AFMF во время замера: {afmf}.");
+        else if (mode == GenerationMode.Afmf)
+            notes.Insert(0, "Генерация AFMF не подтверждена этим замером. Проверьте оверлей AMD в игре.");
         var displayedFps = MetricValue<double>.Missing;
         if (!hasDisplayColumn)
         {
             notes.Add("В данных PresentMon нет столбцов вывода на экран (MsBetweenDisplayChange/DisplayedTime/Dropped): отображаемый FPS не измерен.");
         }
-        else if (mode == GenerationMode.Afmf && generated == 0)
+        else if (mode == GenerationMode.Afmf && afmf == 0)
         {
             notes.Add(hasFrameTypeColumn
                 ? "Режим AFMF, но PresentMon не увидел кадров «AMD AFMF»: кадры драйвера не видны, отображаемый FPS не измерен."

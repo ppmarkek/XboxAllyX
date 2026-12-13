@@ -55,7 +55,15 @@ public static class WindowProcessEnumerator
         var found = new Dictionary<int, RunningWindowProcess>();
         var seen = new HashSet<int>();
 
+        // A disappearing or protected process must not throw across the native callback.
         Win32.EnumWindowsProc cb = (hwnd, _) =>
+        {
+            try { return Visit(hwnd); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception
+                or UnauthorizedAccessException or InvalidOperationException or ArgumentException
+                or System.NotSupportedException or IOException) { return true; }
+        };
+        bool Visit(IntPtr hwnd)
         {
             if (!Win32.IsWindowVisible(hwnd)) return true;
             if (Win32.GetWindow(hwnd, Win32.GW_OWNER) != IntPtr.Zero) return true;
@@ -74,7 +82,7 @@ public static class WindowProcessEnumerator
             var info = Describe(pid, sb.ToString());
             if (info is not null) found[pid] = info;
             return true;
-        };
+        }
         Win32.EnumWindows(cb, IntPtr.Zero);
         GC.KeepAlive(cb);
 

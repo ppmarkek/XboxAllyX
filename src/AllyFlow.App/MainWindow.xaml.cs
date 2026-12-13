@@ -29,6 +29,8 @@ public sealed partial class MainWindow : Window
     };
 
     private readonly GamepadService _gamepad;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _driverTimer;
+    private bool _closing;
     private HotkeyService? _hotkey;
     private IConsolePage? _page;
     private string _currentTag = "";
@@ -54,8 +56,12 @@ public sealed partial class MainWindow : Window
         DevBanner.Visibility = AppServices.UsesDevServices ? Visibility.Visible : Visibility.Collapsed;
 
         _gamepad = new GamepadService(DispatcherQueue);
+        _driverTimer = DispatcherQueue.CreateTimer();
+        _driverTimer.Interval = TimeSpan.FromSeconds(4);
+        _driverTimer.Tick += (_, _) => ReadDriver();
+        AppServices.GameCard.PropertyChanged += DriverChanged;
         _gamepad.ConnectionChanged += connected => PadStatus.Text = connected
-            ? "Геймпад подключён" : "Нет геймпада · выберите режим Gamepad";
+            ? "Геймпад ✓" : "Нет геймпада";
         AppWindow.Changed += OnAppWindowChanged;
         Activated += OnActivated;
         Closed += OnClosed;
@@ -76,6 +82,7 @@ public sealed partial class MainWindow : Window
             if (e.PropertyName is nameof(AppState.ActiveSession) or nameof(AppState.ActiveSessionName))
             {
                 UpdateSessionBadge();
+                DispatcherQueue.TryEnqueue(ReadDriver);
                 UpdatePolling();
             }
             else if (e.PropertyName == nameof(AppState.Notice))
@@ -103,6 +110,37 @@ public sealed partial class MainWindow : Window
         RootGrid.Loaded -= OnShellLoaded;
         ToggleScreen();
         UpdatePolling();
+        ReadDriver();
+    }
+
+    private void ReadDriver()
+    {
+        if (_closing || !_isActive || _isMinimized) return;
+        AppServices.GameCard.RefreshDriver();
+        ShowDriver();
+    }
+
+    private void DriverChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppServices.GameCard.AfmfState)) ShowDriver();
+    }
+
+    private void ShowDriver()
+    {
+        var state = AppServices.GameCard.AfmfState;
+        DriverBadge.Text = state switch
+        {
+            FrameGenState.Off => "AFMF · ВЫКЛ",
+            FrameGenState.Unavailable => "AFMF · НЕТ ДАННЫХ",
+            FrameGenState.Working => "AFMF · РАБОТАЕТ",
+            _ => "AFMF · ВКЛ в драйвере · кадры не подтверждены"
+        };
+        DriverBadge.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(state switch
+        {
+            FrameGenState.Working => Microsoft.UI.Colors.LightGreen,
+            FrameGenState.OnUnconfirmed => Microsoft.UI.Colors.Gold,
+            _ => Microsoft.UI.Colors.LightGray
+        });
     }
 
     private void ToggleScreen_Click(object sender, RoutedEventArgs e) => ToggleScreen();
@@ -112,7 +150,9 @@ public sealed partial class MainWindow : Window
     private void ToggleScreen()
     {
         bool full = AppWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen;
+        SetTitleBar(null);
         AppWindow.SetPresenter(full ? AppWindowPresenterKind.FullScreen : AppWindowPresenterKind.Default);
+        if (!full) SetTitleBar(TitleStrip);
         ScreenToggle.Content = full ? "В окно · F11" : "На весь экран";
         WindowActions.Margin = new Thickness(0, 0, full ? 12 : 150, 0);
         MinButton.Visibility = ExitButton.Visibility = full ? Visibility.Visible : Visibility.Collapsed;
@@ -387,7 +427,7 @@ public sealed partial class MainWindow : Window
     {
         _isActive = args.WindowActivationState != WindowActivationState.Deactivated;
         if (_isActive) _isMinimized = false;
-        if (_isActive) AppServices.State.RefreshPower();
+        if (_isActive) { AppServices.State.RefreshPower(); ReadDriver(); }
         UpdatePolling();
         // Coming back from the game (or any other window) must not leave the controller without a focused element.
         if (_isActive && Content?.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is not Control)
@@ -409,7 +449,10 @@ public sealed partial class MainWindow : Window
     /// </summary>
     private void UpdatePolling()
     {
+        if (_closing) return;
         bool foreground = _isActive && !_isMinimized;
+        if (foreground) _driverTimer.Start();
+        else _driverTimer.Stop();
         AppServices.State.IsForeground = foreground;
         MotionPolicy.IsSuspended = !foreground;
         var mode = foreground
@@ -484,6 +527,10 @@ public sealed partial class MainWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        _closing = true;
+        _driverTimer.Stop();
+        AppServices.GameCard.PropertyChanged -= DriverChanged;
+        AppServices.Compare.Cancel();
         AppServices.Settings.Changed -= ApplySettings;
         _gamepad.Dispose();
         _hotkey?.Dispose();

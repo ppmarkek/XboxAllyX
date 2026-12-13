@@ -32,8 +32,8 @@ public static class FrameGenStatus
                 return Make(FrameGenState.Off, $"{gpu.Name}: AFMF выключен в драйвере.", gpu);
 
             if (profile?.AfmfManuallyConfirmedAt is { } at)
-                return Make(FrameGenState.Working,
-                    $"Работа подтверждена вручную {at.ToLocalTime():dd.MM.yyyy HH:mm}. Телеметрии драйвера нет.", gpu);
+                return Make(FrameGenState.OnUnconfirmed,
+                    $"Ранее проверено вручную {at.ToLocalTime():dd.MM.yyyy HH:mm}. Текущая генерация не подтверждена.", gpu);
 
             return Make(FrameGenState.OnUnconfirmed,
                 "Настройка включена, но нет данных о том, что кадры генерируются. " +

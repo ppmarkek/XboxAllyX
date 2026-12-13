@@ -7,6 +7,18 @@ namespace AllyFlow.Metrics.Tests;
 public class StatsTests
 {
     [Theory]
+    [InlineData("AMD AFMF", true)]
+    [InlineData("Intel XeSS-FG", false)]
+    [InlineData("Application", false)]
+    public void Only_explicit_afmf_marks_confirm_driver_generation(string type, bool confirmed)
+    {
+        FrameRecord row = new("game", 7, null, null, 16, 8, true, type);
+        var stats = FrameStatistics.Compute([row], true, true, GenerationMode.Afmf);
+        Assert.Equal(confirmed, stats.DisplayedFps.Value.HasValue);
+        Assert.Equal(confirmed, stats.Notes.First().Contains("зафиксировал"));
+    }
+
+    [Theory]
     [InlineData(GenerationMode.None, 40, 2, 1, "TAA")]
     [InlineData(GenerationMode.Afmf, 85, 3, 0, "без генерации")]
     [InlineData(GenerationMode.InGame, 55, 0, 1, "отклика")]

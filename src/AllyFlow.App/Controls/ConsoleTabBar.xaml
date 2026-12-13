@@ -8,9 +8,9 @@
     IsTabStop="False">
 
     <Grid Height="{StaticResource AfTopBarHeight}"
-          Padding="{StaticResource AfTopBarPadding}"
+          Padding="12,0"
           Background="{ThemeResource AfGroundBrush}"
-          ColumnSpacing="{StaticResource AfSpace5}">
+          ColumnSpacing="8">
         <!-- Brand and trailing status take what they need; the tabs center in the rest, so a long session name
              never slides under them. -->
         <Grid.ColumnDefinitions>
@@ -19,8 +19,7 @@
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <ScrollViewer Grid.Column="0" Grid.ColumnSpan="2" HorizontalScrollMode="Enabled"
-                      HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+        <Viewbox Grid.Column="1" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AfSpace2}" VerticalAlignment="Center">
             <Button x:Name="PrevButton" Style="{StaticResource AfHintButtonStyle}" Padding="8,0" Click="Prev_Click"
                     AutomationProperties.Name="Предыдущая вкладка (LB)">
@@ -34,7 +33,7 @@
             </Button>
         </StackPanel>
 
-        </ScrollViewer>
+        </Viewbox>
         <ContentPresenter x:Name="TrailingHost" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" />
     </Grid>
 </UserControl>

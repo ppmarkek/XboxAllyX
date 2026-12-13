@@ -18,7 +18,11 @@
         </Grid.RowDefinitions>
 
         <StackPanel>
-        <Grid Height="48">
+        <Grid MinHeight="58" Padding="0,6,0,4" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <Grid.Background>
                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
                     <GradientStop Color="#1C2946" Offset="0"/>
@@ -26,14 +30,17 @@
                     <GradientStop Color="#101321" Offset="1"/>
                 </LinearGradientBrush>
             </Grid.Background>
-            <Grid x:Name="TitleStrip" Background="Transparent" Margin="0,0,300,0" Padding="24,0,0,0">
-            <StackPanel Orientation="Horizontal" Spacing="11" VerticalAlignment="Center">
+            <Grid x:Name="TitleStrip" Background="Transparent" Padding="16,0,0,0">
+            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                 <Image Source="ms-appx:///AllyFlow.png" Width="28" Height="28"/>
                 <TextBlock Text="Ally Flow" FontSize="18" FontWeight="SemiBold" Foreground="#F5F8FF" VerticalAlignment="Center"/>
-                <TextBlock x:Name="PadStatus" Text="Нет геймпада · выберите режим Gamepad" FontSize="14" Foreground="#AEC4EF" VerticalAlignment="Center"/>
+                <TextBlock x:Name="DriverBadge" Text="AFMF · проверка" FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center"/>
+                <TextBlock x:Name="PadStatus" Text="Нет геймпада" FontSize="14" Foreground="#AEC4EF" VerticalAlignment="Center"/>
             </StackPanel>
+            </Viewbox>
             </Grid>
-            <StackPanel x:Name="WindowActions" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8" Margin="0,0,150,0">
+            <StackPanel Grid.Column="1" x:Name="WindowActions" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8" Margin="0,0,150,0">
                 <Button x:Name="ScreenToggle" Click="ToggleScreen_Click" Content="На весь экран" MinHeight="36" Padding="12,3" FontSize="14" />
                 <Button x:Name="MinButton" Click="Minimize_Click" Visibility="Collapsed" Content="—" AutomationProperties.Name="Свернуть" MinHeight="36" Padding="12,3"/>
                 <Button x:Name="ExitButton" Click="Exit_Click" Visibility="Collapsed" Content="✕" AutomationProperties.Name="Закрыть" MinHeight="36" Padding="12,3"/>
@@ -56,11 +63,8 @@
                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AfSpace4}" VerticalAlignment="Center">
                     <!-- Session capsule: dot + word, hidden while no session is active. -->
                     <Border x:Name="SessionPill" Style="{StaticResource AfPillStyle}" Background="{ThemeResource AfAccentSubtleBrush}"
-                            Visibility="Collapsed" MaxWidth="280">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Ellipse Width="8" Height="8" Fill="{ThemeResource AfAccentBrush}" VerticalAlignment="Center" />
-                            <TextBlock x:Name="SessionText" Style="{StaticResource AfTextLabel}" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
+                            Visibility="Collapsed" MaxWidth="160">
+                        <TextBlock x:Name="SessionText" Style="{StaticResource AfTextLabel}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                     </Border>
                     <StackPanel x:Name="PowerPanel" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <FontIcon x:Name="PowerIcon" FontFamily="{StaticResource AfFontIcons}" FontSize="18"

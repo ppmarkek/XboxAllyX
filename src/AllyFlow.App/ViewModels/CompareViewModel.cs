@@ -33,7 +33,7 @@ public sealed class RunItem : ObservableObject
             Row("Мощность системы", summary.SystemPowerW, "Вт"),
         };
         var notes = summary.Notes ?? Array.Empty<string>();
-        NotesText = notes.Count == 0 ? "" : "Почему «—»:\n" + string.Join("\n", notes.Select(n => "• " + n));
+        NotesText = notes.Count == 0 ? "" : "Результат замера\n" + string.Join("\n", notes.Select(n => "• " + n));
     }
 
     /// <summary>Run without frame capture (PresentMon missing / no rights): all metrics missing, rated by hand.</summary>
@@ -438,6 +438,8 @@ public sealed class CompareViewModel : ObservableObject
 
     public void OnShown()
     {
+        if (!IsRunning && Game is { } selected)
+            SetTest(true, selected.GetOrCreate(AppServices.State.CurrentPower).Mode);
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(HasGame));
         OnPropertyChanged(nameof(NoGame));

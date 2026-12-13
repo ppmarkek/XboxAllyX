@@ -20,7 +20,7 @@ public partial class App : Application
         FocusVisualKind = FocusVisualKind.HighVisibility;
         UnhandledException += (_, e) =>
         {
-            AppServices.Journal?.Error($"Необработанная ошибка: {e.Exception.GetType().Name}: {e.Message}");
+            AppServices.Journal?.Error($"Ошибка интерфейса: {e.Exception}");
             e.Handled = true;
         };
     }

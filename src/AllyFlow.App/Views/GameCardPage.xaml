@@ -24,12 +24,12 @@
                 <!-- Hero band: art, name, key, power segments; AFMF capsule and the main action on the right. -->
                 <Grid ColumnSpacing="{StaticResource AfSpace5}">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="256" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <Border Width="256" Height="144" CornerRadius="{StaticResource AfRadiusCard}" VerticalAlignment="Top"
+                    <Border x:Name="GameArt" Width="140" Height="120" CornerRadius="{StaticResource AfRadiusCard}" VerticalAlignment="Top"
                             Background="{x:Bind ctl:GameTile.ArtBrush(ViewModel.GameKey), Mode=OneWay}">
                         <TextBlock Text="{x:Bind ctl:GameTile.Monogram(ViewModel.Title), Mode=OneWay}"
                                    FontFamily="{StaticResource AfFontDisplay}" FontSize="48" FontWeight="SemiBold"
@@ -41,6 +41,7 @@
                         <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{StaticResource AfTextDisplay}" MaxLines="1" />
                         <TextBlock Text="{x:Bind ViewModel.KeyText, Mode=OneWay}" Style="{StaticResource AfTextCaption}"
                                    TextWrapping="NoWrap" MaxLines="1" />
+                        <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AfSpace2}" Margin="0,12,0,0">
                             <RadioButton GroupName="cardPower" Style="{StaticResource AfSegmentStyle}"
                                          Content="{x:Bind ViewModel.BatteryLabel, Mode=OneWay}"
@@ -51,12 +52,12 @@
                                          AutomationProperties.Name="Профиль: сеть"
                                          IsChecked="{x:Bind ViewModel.ShowAc, Mode=TwoWay}" />
                         </StackPanel>
+                        </Viewbox>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Spacing="{StaticResource AfSpace4}" VerticalAlignment="Top">
                         <ctl:StatusPill State="{x:Bind ViewModel.AfmfState, Mode=OneWay}" HorizontalAlignment="Right" />
-                        <Button x:Name="CompareButton" Style="{StaticResource AfPrimaryButtonStyle}"
-                                MinHeight="{StaticResource AfButtonHeightLarge}" MinWidth="280" Content="Сравнить режимы"
+                        <Button x:Name="CompareButton" Content="Сравнить FPS"
                                 Click="Compare_Click" />
                     </StackPanel>
                 </Grid>
@@ -71,7 +72,7 @@
                     <!-- Left: mode and measurement -->
                     <Border Style="{StaticResource AfCardStyle}" VerticalAlignment="Top">
                         <StackPanel Spacing="{StaticResource AfSpace4}">
-                            <TextBlock Text="Режим и замер" Style="{StaticResource AfTextSubtitle}" />
+                            <TextBlock Text="Генерация кадров" Style="{StaticResource AfTextSubtitle}" />
 
                             <StackPanel Spacing="{StaticResource AfSpace2}">
                                 <Grid ColumnSpacing="{StaticResource AfSpace2}">
@@ -89,6 +90,10 @@
                                                  IsChecked="{x:Bind ViewModel.ModeInGame, Mode=TwoWay}" />
                                 </Grid>
                                 <TextBlock Text="{x:Bind ViewModel.PowerHint, Mode=OneWay}" Style="{StaticResource AfTextCaption}" />
+                                <TextBlock Text="{x:Bind ViewModel.ApplyHint, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextBody}" />
+                                <Button x:Name="ApplyButton" Style="{StaticResource AfPrimaryButtonStyle}" HorizontalAlignment="Stretch"
+                                        Content="{x:Bind ViewModel.ApplyLabel, Mode=OneWay}" Click="Apply_Click" />
+                                <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextBody}" />
                             </StackPanel>
 
                             <!-- Big numbers; «—» keeps the same size and says why. -->

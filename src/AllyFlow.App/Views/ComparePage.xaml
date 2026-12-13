@@ -57,14 +57,15 @@
                 <!-- Setup 480 | action zone -->
                 <Grid ColumnSpacing="{StaticResource AfSpace5}">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="480" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="5*" />
+                        <ColumnDefinition Width="6*" />
                     </Grid.ColumnDefinitions>
 
                     <Border Style="{StaticResource AfCardStyle}" VerticalAlignment="Top">
                         <StackPanel Spacing="{StaticResource AfSpace4}">
                             <StackPanel Spacing="{StaticResource AfSpace2}">
-                                <TextBlock Text="Режим" Style="{StaticResource AfTextBodyLarge}" FontWeight="SemiBold" />
+                                <TextBlock Text="Режим для теста" Style="{StaticResource AfTextBodyLarge}" FontWeight="SemiBold" />
+                                <TextBlock Text="Чтобы просто включить AFMF, откройте «Игра». Здесь можно сравнить FPS разных режимов." Style="{StaticResource AfTextCaption}" TextWrapping="Wrap" />
                                 <Grid x:Name="ModeSegments" ColumnSpacing="{StaticResource AfSpace2}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -134,7 +135,7 @@
                                 HorizontalContentAlignment="Left" Padding="20,0" AutomationProperties.Name="Начать замер">
                             <StackPanel Orientation="Horizontal" Spacing="16">
                                 <ctl:GlyphCap ButtonName="A" />
-                                <TextBlock Text="Начать замер" VerticalAlignment="Center" />
+                                <TextBlock Text="Замерить FPS" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
 

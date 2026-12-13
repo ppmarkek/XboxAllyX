@@ -38,7 +38,12 @@ public sealed class GameCardViewModel : ObservableObject
         _viewPower = AppServices.State.CurrentPower;
         AppServices.State.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(AppState.SelectedGame)) Refresh();
+            if (e.PropertyName == nameof(AppState.SelectedGame))
+            {
+                Status = "";
+                _viewPower = AppServices.State.CurrentPower;
+                Refresh();
+            }
             else if (e.PropertyName == nameof(AppState.CurrentPower))
             {
                 OnPropertyChanged(nameof(PowerHint));
@@ -76,7 +81,7 @@ public sealed class GameCardViewModel : ObservableObject
     public string AcLabel => AppServices.State.CurrentPower == PowerSource.AC ? "Сеть · сейчас" : "Сеть";
 
     public string PowerHint => _viewPower == AppServices.State.CurrentPower
-        ? $"Показан профиль для текущего питания ({Texts.Power(_viewPower)}). Применяется при запуске замера или игры."
+        ? "Выбор сохраняет профиль. Запустите игру и примените режим кнопкой ниже. Замер не нужен."
         : $"Показан профиль «{Texts.Power(_viewPower)}». Сейчас питание: {Texts.Power(AppServices.State.CurrentPower)}.";
 
     // ---- Mode of the viewed profile (moved here from the library) ----
@@ -91,9 +96,9 @@ public sealed class GameCardViewModel : ObservableObject
         if (value != true || Game is null) return;
         var current = Game.GetOrCreate(_viewPower);
         if (current.Mode == m) return;
-        AppServices.State.SaveProfile(Game, current with { Mode = m });
+        AppServices.State.SaveProfile(Game, current with { Mode = m, Rating = null });
         AppServices.Journal.Info($"{Game.DisplayName}: профиль «{Texts.Power(_viewPower)}» — {Texts.Mode(m)}.");
-        Status = $"Профиль «{Texts.Power(_viewPower)}»: {Texts.Mode(m)}.";
+        Status = "Выбран режим «" + Texts.Mode(m) + "». Драйвер пока не изменён.";
         Refresh();
     }
 
@@ -146,6 +151,66 @@ public sealed class GameCardViewModel : ObservableObject
 
     public string Status { get => _status; set => SetProperty(ref _status, value); }
 
+    public string ApplyLabel => ViewMode == GenerationMode.Afmf ? "Включить AFMF" : "Выключить AFMF";
+    public string ApplyHint => ViewMode switch
+    {
+        GenerationMode.Afmf => "Сначала выключите генерацию в игре и VSync. AFMF меняется для всего драйвера.",
+        GenerationMode.InGame => "AFMF будет выключен. Включите генерацию кадров в меню игры самостоятельно.",
+        _ => "Чтобы играть без генерации, выключите её и в меню самой игры."
+    };
+
+    public void ApplyNow()
+    {
+        var game = Game;
+        if (game is null) return;
+        var state = AppServices.State;
+        state.RefreshPower();
+        if (_viewPower != state.CurrentPower)
+        {
+            Status = $"Выберите профиль «{Texts.Power(state.CurrentPower)}» для текущего питания.";
+            return;
+        }
+        if (AppServices.Compare.IsRunning)
+        {
+            Status = "Сначала завершите замер.";
+            return;
+        }
+        try
+        {
+            var process = WindowProcessEnumerator.FindRunning(game.Key);
+            if (process is null)
+            {
+                Status = $"Окно «{game.DisplayName}» не найдено. Запустите игру и повторите.";
+                return;
+            }
+            var profile = game.GetOrCreate(_viewPower);
+            var result = AppServices.Actions.Apply(game, profile, process.ProcessId);
+            RefreshDriver();
+            if (result is not (SessionApplyResult.Applied or SessionApplyResult.AlreadyInDesiredState))
+                Status = AppServices.Actions.LastApplyError ?? Texts.ApplyResult(result);
+            else if (AfmfState == FrameGenState.Unavailable)
+                Status = "Драйвер не подтвердил состояние AFMF. Проверьте AMD Software.";
+            else if (AfmfState == FrameGenState.Off)
+                Status = "AFMF выключен в драйвере.";
+            else
+                Status = "AFMF включён в драйвере. Проверьте генерацию в оверлее AMD во время игры.";
+        }
+        catch (Exception ex)
+        {
+            Status = "Ошибка применения режима. Проверьте журнал.";
+            AppServices.Journal.Error(ex.ToString());
+        }
+    }
+
+    public void RefreshDriver()
+    {
+        var next = FrameGenStatus.Read(Profile);
+        if (_afmf == next) return;
+        _afmf = next;
+        foreach (var name in new[] { nameof(AfmfState), nameof(AfmfStateText), nameof(AfmfDetailText), nameof(CanConfirmAfmf) })
+            OnPropertyChanged(name);
+    }
+
     public void Refresh()
     {
         AppServices.State.RefreshPower();
@@ -155,7 +220,7 @@ public sealed class GameCardViewModel : ObservableObject
                  {
                      nameof(HasGame), nameof(NoGame), nameof(Title), nameof(KeyText), nameof(GameKey),
                      nameof(ShowBattery), nameof(ShowAc), nameof(BatteryLabel), nameof(AcLabel), nameof(PowerHint),
-                     nameof(ModeNone), nameof(ModeAfmf), nameof(ModeInGame), nameof(ModeText),
+                     nameof(ModeNone), nameof(ModeAfmf), nameof(ModeInGame), nameof(ModeText), nameof(ApplyLabel), nameof(ApplyHint),
                      nameof(SourceFpsValue), nameof(MedianValue), nameof(P99Value),
                      nameof(SourceFpsSourceShort), nameof(MedianSourceShort), nameof(P99SourceShort),
                      nameof(LastRunText), nameof(MissingNotesText), nameof(HasMissingNotes),

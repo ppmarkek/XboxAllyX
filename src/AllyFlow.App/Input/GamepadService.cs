@@ -117,10 +117,11 @@ public sealed class GamepadService : IDisposable
 
             _prev = buttons;
         }
-        catch (DllNotFoundException)
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or ObjectDisposedException)
         {
             _mode = GamepadPollMode.Stopped;
-            _timer.Change(Timeout.Infinite, Timeout.Infinite);
+            try { _timer.Change(Timeout.Infinite, Timeout.Infinite); }
+            catch (ObjectDisposedException) { /* closed while polling */ }
         }
         finally
         {

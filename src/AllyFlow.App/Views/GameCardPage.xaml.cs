@@ -51,7 +51,7 @@ public sealed partial class GameCardPage : Page, IConsolePage
     }
 
     public bool FocusDefault() =>
-        ViewModel.HasGame ? ConsoleHints.FocusKeyboard(CompareButton) : ConsoleHints.FocusKeyboard(ToLibraryButton);
+        ViewModel.HasGame ? ConsoleHints.FocusKeyboard(ApplyButton) : ConsoleHints.FocusKeyboard(ToLibraryButton);
 
     private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -61,6 +61,7 @@ public sealed partial class GameCardPage : Page, IConsolePage
 
     private void ToLibrary_Click(object sender, RoutedEventArgs e) => AppServices.State.RequestNavigate("library");
     private void Compare_Click(object sender, RoutedEventArgs e) => AppServices.State.RequestNavigate("compare");
+    private void Apply_Click(object sender, RoutedEventArgs e) => ViewModel.ApplyNow();
     private void Refresh_Click(object sender, RoutedEventArgs e) { ViewModel.Refresh(); ViewModel.Status = "Статус AFMF обновлён."; }
     private void Confirm_Click(object sender, RoutedEventArgs e) => ViewModel.ConfirmAfmfManually();
     private void FillDefaults_Click(object sender, RoutedEventArgs e) => ViewModel.FillDefaults();
