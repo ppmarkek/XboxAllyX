@@ -188,4 +188,6 @@ public static class AppPaths
 
     public static string JournalFile => Path.Combine(DataDir, "ui-journal.log");
     public static string SettingsFile => Path.Combine(DataDir, "app-settings.json");
+    /// <summary>Raw PresentMon CSVs of the last generation checks (newest five).</summary>
+    public static string ChecksDir => Path.Combine(DataDir, "checks");
 }

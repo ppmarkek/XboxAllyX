@@ -82,6 +82,11 @@ AF_API af_result AF_CALL af_afmf_set_enabled(int32_t gpu_index, int32_t enabled)
 /* Performance monitoring (IADLXPerformanceMonitoringServices). */
 AF_API af_result AF_CALL af_get_gpu_metrics(int32_t gpu_index, af_gpu_metrics* out_metrics);
 
+/* FPS of the full-screen 3D application as counted by the AMD driver (IADLXPerformanceMonitoringServices::GetCurrentFPS,
+ * the metric behind the AMD Software overlay). The driver reports it only while a game runs full screen; otherwise
+ * AF_ERR_NOT_SUPPORTED. Whether it includes AFMF frames is to be confirmed on the device. */
+AF_API af_result AF_CALL af_get_current_fps(int32_t* out_fps);
+
 #ifdef __cplusplus
 }
 #endif

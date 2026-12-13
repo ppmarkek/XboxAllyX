@@ -95,14 +95,14 @@ public sealed class RunExporter(string? directory = null)
     public static void WriteFramesCsv(string path, IReadOnlyList<FrameRecord> frames)
     {
         using var w = new StreamWriter(path, false, Encoding.UTF8);
-        w.Write("Index,ProcessName,ProcessId,SwapChain,TimeSeconds,FrameTimeMs,DisplayMs,Displayed,FrameType\r\n");
+        w.Write("Index,ProcessName,ProcessId,SwapChain,TimeSeconds,FrameTimeMs,DisplayMs,Displayed,FrameType,PresentMode\r\n");
         for (int i = 0; i < frames.Count; i++)
         {
             var f = frames[i];
             w.Write(string.Join(',',
                 i.ToString(CultureInfo.InvariantCulture), Escape(f.ProcessName), f.ProcessId.ToString(CultureInfo.InvariantCulture),
                 Escape(f.SwapChain ?? ""), Num(f.TimeSeconds), Num(f.FrameTimeMs), Num(f.DisplayMs),
-                f.Displayed switch { true => "1", false => "0", null => "" }, Escape(f.FrameType ?? "")));
+                f.Displayed switch { true => "1", false => "0", null => "" }, Escape(f.FrameType ?? ""), Escape(f.PresentMode ?? "")));
             w.Write("\r\n");
         }
     }
@@ -117,7 +117,10 @@ public sealed class RunExporter(string? directory = null)
             var f = PresentMonCsvParser.SplitLine(line);
             result.Add(new FrameRecord(f[1], int.Parse(f[2], CultureInfo.InvariantCulture), NullIfEmpty(f[3]),
                 ParseNum(f[4]), ParseNum(f[5]), ParseNum(f[6]),
-                f[7] switch { "1" => true, "0" => false, _ => null }, NullIfEmpty(f[8])));
+                f[7] switch { "1" => true, "0" => false, _ => null }, NullIfEmpty(f[8]))
+            {
+                PresentMode = f.Count > 9 ? NullIfEmpty(f[9]) : null, // files from before 0.1.0-beta.8 lack the column
+            });
         }
         return result;
     }

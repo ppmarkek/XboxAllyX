@@ -46,6 +46,7 @@ public static class PresentMonCsvParser
         int display = FindFirst(index, DisplayColumns);
         int dropped = Find(index, "Dropped");
         int frameType = Find(index, "FrameType");
+        int presentMode = Find(index, "PresentMode");
         int time = -1;
         double timeScale = 1;
         foreach (var (name, scale) in TimeColumns)
@@ -82,7 +83,10 @@ public static class PresentMonCsvParser
                 FrameTimeMs: ft,
                 DisplayMs: disp,
                 Displayed: displayed,
-                FrameType: frameType >= 0 ? f[frameType].Trim() : null));
+                FrameType: frameType >= 0 ? f[frameType].Trim() : null)
+            {
+                PresentMode = presentMode >= 0 && f[presentMode].Trim() is { Length: > 0 } pm ? pm : null,
+            });
         }
 
         return new FrameCapture(format, display >= 0 || dropped >= 0, frameType >= 0, frames);

@@ -244,8 +244,18 @@ public sealed partial class GameCardViewModel : ObservableObject
             ShowSwitchMessage("Ошибка переключения AFMF. Подробности в журнале.");
             return null;
         }
-        ShowSwitchMessage(Texts.SwitchResult(r, DateTimeOffset.Now, Reading.Problem));
+        string message = Texts.SwitchResult(r, DateTimeOffset.Now, Reading.Problem);
+        // A running game may pick AFMF up only after a restart.
+        if (r.Outcome == AfmfSwitchOutcome.Changed && enabled && Game is { } game && IsRunning(game))
+            message += $" Игра «{game.DisplayName}» уже запущена: если генерация не появится, перезапустите игру.";
+        ShowSwitchMessage(message);
         return r;
+    }
+
+    private static bool IsRunning(GameEntry game)
+    {
+        try { return WindowProcessEnumerator.FindRunning(game.Key) is not null; }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }
     }
 
     /// <summary>Last message shown under the switch, for the top bar's notice.</summary>

@@ -194,6 +194,26 @@ public sealed class AdlxFluidMotionController : IFluidMotionController
         }
     }
 
+    /// <summary>
+    /// FPS of the full-screen game as counted by the AMD driver (the AMD Software overlay metric). Null when the driver
+    /// reports none (no full-screen game) or the native DLL predates the call; neither makes ADLX unavailable.
+    /// </summary>
+    public int? TryGetCurrentFps()
+    {
+        lock (_lock)
+        {
+            if (!Ready) return null;
+            try
+            {
+                return NativeMethods.GetCurrentFps(out int fps) == AfResult.Ok && fps > 0 ? fps : null;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                return null; // older AllyFlow.Native.dll: everything else still works
+            }
+        }
+    }
+
     private bool? ReadEnabledCore(int gpuIndex) =>
         Guard(() => NativeMethods.AfmfIsEnabled(gpuIndex, out int e) == AfResult.Ok ? e != 0 : (bool?)null, null);
 

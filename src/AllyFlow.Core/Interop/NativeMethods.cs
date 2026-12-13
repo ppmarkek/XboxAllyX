@@ -113,6 +113,11 @@ public static unsafe partial class NativeMethods
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial AfResult GetGpuMetrics(int gpuIndex, out AfGpuMetrics metrics);
 
+    /// <summary>FPS of the full-screen game as counted by the AMD driver; <see cref="AfResult.NotSupported"/> without one.</summary>
+    [LibraryImport(LibraryName, EntryPoint = "af_get_current_fps")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial AfResult GetCurrentFps(out int fps);
+
     // ---- Managed helpers -------------------------------------------------------------
 
     public static string ResultString(AfResult r) => Marshal.PtrToStringUTF8(ResultStringRaw(r)) ?? r.ToString();

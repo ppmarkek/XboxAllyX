@@ -516,6 +516,17 @@ int main(int argc, char** argv) {
             j.str("error", last_error());
             std::printf("\nMetrics: %s %s\n", af_result_string(rm), last_error().c_str());
         }
+        // FPS as the AMD driver counts it (AMD Software overlay). Only while a game runs full screen.
+        int32_t fps = -1;
+        af_result rf = af_get_current_fps(&fps);
+        j.str("fps_result", af_result_string(rf));
+        if (rf == AF_OK) {
+            j.num("fps", (long long)fps);
+            std::printf("  AMD FPS      %d (full-screen game, as counted by the AMD driver)\n", fps);
+        } else {
+            j.null("fps");
+            std::printf("  AMD FPS      - (%s: no full-screen game or not reported)\n", af_result_string(rf));
+        }
         j.end_obj();
 
         // ---- Toggle test ----

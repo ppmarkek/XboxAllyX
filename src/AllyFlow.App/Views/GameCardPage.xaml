@@ -49,6 +49,10 @@
                                 <TextBlock Text="{x:Bind ViewModel.CheckTitle, Mode=OneWay}" FontSize="22" FontWeight="SemiBold"
                                            Foreground="{x:Bind ViewModel.CheckColor, Mode=OneWay}" TextWrapping="Wrap" />
                                 <TextBlock Text="{x:Bind ViewModel.CheckDetails, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextCaption}" />
+                                <!-- Numbers behind the result: a screenshot of this line is enough to diagnose a failed check. -->
+                                <TextBlock Text="{x:Bind ViewModel.CheckEvidence, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextCaption}"
+                                           Foreground="{ThemeResource AfTextTertiaryBrush}" IsTextSelectionEnabled="True"
+                                           Visibility="{x:Bind ViewModel.HasCheckEvidence, Mode=OneWay}" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Spacing="{StaticResource AfSpace2}" VerticalAlignment="Center">
                                 <Button x:Name="CheckButton" Content="{x:Bind ViewModel.CheckLabel, Mode=OneWay}" MinWidth="260"

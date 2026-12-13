@@ -7,15 +7,20 @@ namespace AllyFlow.Metrics.Tests;
 public class StatsTests
 {
     [Fact]
-    public void Probe_ignores_other_games_and_overlay_swapchains()
+    public void Probe_counts_afmf_frames_of_the_game_only_but_on_any_of_its_swap_chains()
     {
         FrameRecord row = new("game", 7, "main", null, 16, 8, true, "Application");
         var fg = row with { FrameType = "AMD AFMF" };
         FrameCapture cap = new(PresentMonCsvFormat.V3, true, true,
-            [row, row, fg with { ProcessId = 12 }, fg with { SwapChain = "overlay" }]);
-        Assert.Equal(new AfmfProbe(2, 0, true), AfmfProbe.Read(cap, 7));
-        Assert.Equal(new AfmfProbe(1, 1, true), AfmfProbe.Read(cap, 12));
-        Assert.Equal(new AfmfProbe(0, 0, false), AfmfProbe.Read(FrameCapture.Empty, 7));
+            [row, row, fg with { ProcessId = 12 }, fg with { SwapChain = "second" }]);
+
+        var game = AfmfProbe.Analyze(cap, 7);
+        Assert.Equal(AfmfVerdict.Labelled, game.Verdict);
+        Assert.Equal((3, 1), (game.Rows, game.AfmfRows));
+
+        var other = AfmfProbe.Analyze(cap, 12);
+        Assert.Equal((1, 1), (other.Rows, other.AfmfRows));
+        Assert.Equal(AfmfVerdict.NoFrames, AfmfProbe.Analyze(FrameCapture.Empty, 7).Verdict);
     }
 
     [Theory]

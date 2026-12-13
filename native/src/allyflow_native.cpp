@@ -299,6 +299,25 @@ AF_API af_result AF_CALL af_get_gpu_metrics(int32_t gpu_index, af_gpu_metrics* o
     return AF_OK;
 }
 
+AF_API af_result AF_CALL af_get_current_fps(int32_t* out_fps) {
+    if (!g_adlx) return AF_ERR_NOT_INITIALIZED;
+    if (!out_fps) return AF_ERR_INVALID_ARG;
+    *out_fps = -1;
+    IADLXPerformanceMonitoringServicesPtr perf;
+    ADLX_RESULT ar = sys()->GetPerformanceMonitoringServices(&perf);
+    if (ADLX_FAILED(ar)) return from_adlx(ar, "GetPerformanceMonitoringServices");
+    IADLXFPSPtr fps;
+    ar = perf->GetCurrentFPS(&fps);
+    if (ADLX_FAILED(ar)) return from_adlx(ar, "GetCurrentFPS");
+    if (!fps) return fail(AF_ERR_NOT_SUPPORTED, "GetCurrentFPS returned no sample");
+    adlx_int v = -1;
+    ar = fps->FPS(&v);
+    if (ADLX_FAILED(ar)) return from_adlx(ar, "IADLXFPS::FPS");
+    if (v <= 0) return fail(AF_ERR_NOT_SUPPORTED, "FPS not reported (no full-screen 3D application)");
+    *out_fps = static_cast<int32_t>(v);
+    return AF_OK;
+}
+
 // ---- Diagnostic extension (allyflow_diag_ext.h) ----
 
 AF_API af_result AF_CALL af_diag_afmf_ext(af_afmf_ext* out) {

@@ -31,6 +31,9 @@ public sealed record FrameRecord(
     bool? Displayed,
     string? FrameType)
 {
+    /// <summary>Raw PresentMode value (e.g. "Hardware: Independent Flip", "Composed: Flip"); null when the column is absent.</summary>
+    public string? PresentMode { get; init; }
+
     /// <summary>True when FrameType names a driver/SDK generated frame (AMD AFMF, Intel XeSS-FG, ...).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsGenerated => FrameType is { } t && !IsApplicationFrameType(t);
