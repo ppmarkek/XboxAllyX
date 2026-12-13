@@ -254,6 +254,8 @@ public sealed class CompareViewModel : ObservableObject
     public async Task StartAsync()
     {
         if (IsRunning) return;
+        if (AppServices.GameCard.Checking) { Status = "Дождитесь проверки AFMF."; return; }
+        AppServices.GameCard.ClearProbe();
         var game = Game;
         if (game is null) { Status = "Сначала выберите игру в библиотеке."; return; }
         if (!FindProcess() || game.ProcessId is not int pid)

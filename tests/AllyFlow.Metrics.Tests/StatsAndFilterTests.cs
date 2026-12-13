@@ -6,6 +6,18 @@ namespace AllyFlow.Metrics.Tests;
 
 public class StatsTests
 {
+    [Fact]
+    public void Probe_ignores_other_games_and_overlay_swapchains()
+    {
+        FrameRecord row = new("game", 7, "main", null, 16, 8, true, "Application");
+        var fg = row with { FrameType = "AMD AFMF" };
+        FrameCapture cap = new(PresentMonCsvFormat.V3, true, true,
+            [row, row, fg with { ProcessId = 12 }, fg with { SwapChain = "overlay" }]);
+        Assert.Equal(new AfmfProbe(2, 0, true), AfmfProbe.Read(cap, 7));
+        Assert.Equal(new AfmfProbe(1, 1, true), AfmfProbe.Read(cap, 12));
+        Assert.Equal(new AfmfProbe(0, 0, false), AfmfProbe.Read(FrameCapture.Empty, 7));
+    }
+
     [Theory]
     [InlineData("AMD AFMF", true)]
     [InlineData("Intel XeSS-FG", false)]

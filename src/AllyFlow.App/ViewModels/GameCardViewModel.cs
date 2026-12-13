@@ -26,7 +26,7 @@ public sealed class RecommendationItem : ObservableObject
     }
 }
 
-public sealed class GameCardViewModel : ObservableObject
+public sealed partial class GameCardViewModel : ObservableObject
 {
     private PowerSource _viewPower;
     private bool _suppress;
@@ -41,6 +41,7 @@ public sealed class GameCardViewModel : ObservableObject
             if (e.PropertyName == nameof(AppState.SelectedGame))
             {
                 Status = "";
+                ClearProbe();
                 _viewPower = AppServices.State.CurrentPower;
                 Refresh();
             }
@@ -161,6 +162,8 @@ public sealed class GameCardViewModel : ObservableObject
 
     public void ApplyNow()
     {
+        if (Checking) return;
+        ClearProbe();
         var game = Game;
         if (game is null) return;
         var state = AppServices.State;
@@ -205,8 +208,10 @@ public sealed class GameCardViewModel : ObservableObject
     public void RefreshDriver()
     {
         var next = FrameGenStatus.Read(Profile);
+        bool changed = next.State != AfmfState;
         if (_afmf == next) return;
         _afmf = next;
+        if (changed) ClearProbe();
         foreach (var name in new[] { nameof(AfmfState), nameof(AfmfStateText), nameof(AfmfDetailText), nameof(CanConfirmAfmf) })
             OnPropertyChanged(name);
     }
@@ -214,7 +219,7 @@ public sealed class GameCardViewModel : ObservableObject
     public void Refresh()
     {
         AppServices.State.RefreshPower();
-        _afmf = FrameGenStatus.Read(Profile);
+        RefreshDriver();
         RebuildRecommendations();
         foreach (var name in new[]
                  {

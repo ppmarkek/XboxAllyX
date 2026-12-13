@@ -34,6 +34,8 @@ public sealed record FrameRecord(
     /// <summary>True when FrameType names a driver/SDK generated frame (AMD AFMF, Intel XeSS-FG, ...).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsGenerated => FrameType is { } t && !IsApplicationFrameType(t);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsAfmf => string.Equals(FrameType?.Trim(), "AMD AFMF", StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsApplicationFrameType(string t) =>
         t.Length == 0

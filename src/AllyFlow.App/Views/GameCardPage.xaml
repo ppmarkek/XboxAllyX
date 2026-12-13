@@ -21,7 +21,22 @@
         <ScrollViewer Visibility="{x:Bind ViewModel.HasGame, Mode=OneWay}" HorizontalScrollMode="Disabled">
             <StackPanel Padding="{StaticResource AfPagePadding}" Spacing="{StaticResource AfSpace5}">
 
-                <!-- Hero band: art, name, key, power segments; AFMF capsule and the main action on the right. -->
+                <Border Style="{StaticResource AfCardStyle}">
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="6" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind ViewModel.CheckTitle, Mode=OneWay}" FontSize="24" FontWeight="SemiBold"
+                                       Foreground="{x:Bind ViewModel.CheckColor, Mode=OneWay}" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Bind ViewModel.CheckDetails, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextCaption}" />
+                        </StackPanel>
+                        <Button Grid.Column="1" x:Name="CheckButton" Content="{x:Bind ViewModel.CheckLabel, Mode=OneWay}"
+                                Click="Check_Click" IsEnabled="{x:Bind ViewModel.CanCheck, Mode=OneWay}"
+                                Style="{StaticResource AfPrimaryButtonStyle}" VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
                 <Grid ColumnSpacing="{StaticResource AfSpace5}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />

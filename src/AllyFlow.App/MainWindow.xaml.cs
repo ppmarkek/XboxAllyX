@@ -133,7 +133,7 @@ public sealed partial class MainWindow : Window
             FrameGenState.Off => "AFMF · ВЫКЛ",
             FrameGenState.Unavailable => "AFMF · НЕТ ДАННЫХ",
             FrameGenState.Working => "AFMF · РАБОТАЕТ",
-            _ => "AFMF · ВКЛ в драйвере · кадры не подтверждены"
+            _ => "AFMF · ВКЛ в драйвере"
         };
         DriverBadge.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(state switch
         {
@@ -470,6 +470,13 @@ public sealed partial class MainWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hwnd, int command);
 
+    internal void ReturnFromCheck()
+    {
+        if (_closing) return;
+        ShowWindow(WinRT.Interop.WindowNative.GetWindowHandle(this), 9);
+        Activate();
+    }
+
     private void UpdateSessionBadge()
     {
         var s = AppServices.State.ActiveSession;
@@ -531,6 +538,7 @@ public sealed partial class MainWindow : Window
         _driverTimer.Stop();
         AppServices.GameCard.PropertyChanged -= DriverChanged;
         AppServices.Compare.Cancel();
+        AppServices.GameCard.ClearProbe();
         AppServices.Settings.Changed -= ApplySettings;
         _gamepad.Dispose();
         _hotkey?.Dispose();

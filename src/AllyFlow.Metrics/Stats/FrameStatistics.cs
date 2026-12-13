@@ -51,7 +51,7 @@ public static class FrameStatistics
             if (frame.IsGenerated)
             {
                 generated++;
-                if (string.Equals(frame.FrameType?.Trim(), "AMD AFMF", StringComparison.OrdinalIgnoreCase)) afmf++;
+                if (frame.IsAfmf) afmf++;
             }
             else if (frame.FrameTimeMs is double ms && ms > 0 && double.IsFinite(ms))
             {
