@@ -1,0 +1,226 @@
+using AllyFlow.Core.Contracts;
+using AllyFlow.Core.Interop;
+
+namespace AllyFlow.Core.Adlx;
+
+/// <summary>
+/// <see cref="IFluidMotionController"/> over AllyFlow.Native.dll. Never throws because the DLL or ADLX is
+/// missing: it reports <see cref="IsAvailable"/> = false with a reason instead.
+/// GPUs are re-enumerated on every <see cref="GetGpus"/> call so a resume from sleep finds the adapter again.
+/// All native calls are serialized by a lock (the native API is not thread-safe).
+/// </summary>
+public sealed class AdlxFluidMotionController : IFluidMotionController, IGpuIdentityProvider
+{
+    private readonly Lock _lock = new();
+    private bool _initialized;
+    private bool _disposed;
+
+    public AdlxFluidMotionController()
+    {
+        Initialize();
+    }
+
+    public bool IsAvailable { get; private set; }
+    public string? UnavailableReason { get; private set; }
+    public string? AdlxVersion { get; private set; }
+
+    /// <summary>Last native error detail, if the DLL is loaded.</summary>
+    public string? LastErrorMessage
+    {
+        get
+        {
+            lock (_lock)
+            {
+                try { return NativeMethods.GetLastErrorMessage(); }
+                catch { return null; }
+            }
+        }
+    }
+
+    /// <summary>Shuts ADLX down and initializes it again (e.g. after resume from sleep or a driver update).</summary>
+    public bool Reinitialize()
+    {
+        lock (_lock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            ShutdownCore();
+        }
+        Initialize();
+        return IsAvailable;
+    }
+
+    private void Initialize()
+    {
+        lock (_lock)
+        {
+            try
+            {
+                AfResult r = NativeMethods.Init();
+                if (r != AfResult.Ok)
+                {
+                    MarkUnavailable(r switch
+                    {
+                        AfResult.AdlxUnavailable => "AMD ADLX is unavailable (amdadlx64.dll missing or init failed).",
+                        AfResult.NoAmdGpu => "No AMD GPU found.",
+                        _ => $"ADLX init failed: {SafeResultString(r)}",
+                    } + Detail());
+                    // af_init may have partially succeeded; release whatever it holds.
+                    try { NativeMethods.Shutdown(); } catch { /* ignore */ }
+                    return;
+                }
+                _initialized = true;
+                IsAvailable = true;
+                UnavailableReason = null;
+                AdlxVersion = NativeMethods.GetAdlxVersionString();
+            }
+            catch (DllNotFoundException ex)
+            {
+                MarkUnavailable($"{NativeMethods.LibraryName}.dll not found: {ex.Message}");
+            }
+            catch (EntryPointNotFoundException ex)
+            {
+                MarkUnavailable($"{NativeMethods.LibraryName}.dll is incompatible: {ex.Message}");
+            }
+            catch (BadImageFormatException ex)
+            {
+                MarkUnavailable($"{NativeMethods.LibraryName}.dll has the wrong architecture: {ex.Message}");
+            }
+        }
+    }
+
+    private void MarkUnavailable(string reason)
+    {
+        _initialized = false;
+        IsAvailable = false;
+        UnavailableReason = reason;
+    }
+
+    private static string Detail()
+    {
+        try
+        {
+            string? msg = NativeMethods.GetLastErrorMessage();
+            return string.IsNullOrWhiteSpace(msg) ? "" : $" ({msg})";
+        }
+        catch { return ""; }
+    }
+
+    private static string SafeResultString(AfResult r)
+    {
+        try { return NativeMethods.ResultString(r); } catch { return r.ToString(); }
+    }
+
+    public IReadOnlyList<GpuInfo> GetGpus()
+    {
+        lock (_lock)
+        {
+            if (!Ready) return [];
+            return Guard(() =>
+            {
+                if (NativeMethods.GetGpuCount(out int count) != AfResult.Ok || count <= 0) return (IReadOnlyList<GpuInfo>)[];
+                var list = new List<GpuInfo>(count);
+                for (int i = 0; i < count; i++)
+                {
+                    if (NativeMethods.GetGpuInfo(i, out AfGpuInfo info) != AfResult.Ok) continue;
+                    list.Add(new GpuInfo(
+                        Index: i,
+                        Name: NativeMethods.DecodeUtf8(info.Name),
+                        VendorId: NativeMethods.DecodeUtf8(info.VendorId),
+                        DeviceId: NativeMethods.DecodeUtf8(info.DeviceId),
+                        DriverVersion: NativeMethods.DecodeUtf8(info.DriverVersion),
+                        AdrenalinVersion: NativeMethods.DecodeUtf8(info.AdrenalinVersion),
+                        IsIntegrated: info.IsIntegrated != 0));
+                }
+                return list;
+            }, []);
+        }
+    }
+
+    public GpuInfo? SelectTargetGpu() => GpuSelection.SelectTarget(GetGpus());
+
+    public int? GetGpuUniqueId(int gpuIndex)
+    {
+        lock (_lock)
+        {
+            if (!Ready) return null;
+            return Guard(() => NativeMethods.GetGpuInfo(gpuIndex, out AfGpuInfo info) == AfResult.Ok ? info.UniqueId : (int?)null, null);
+        }
+    }
+
+    public bool IsAfmfSupported(int gpuIndex)
+    {
+        lock (_lock)
+        {
+            if (!Ready) return false;
+            return Guard(() => NativeMethods.AfmfIsSupported(gpuIndex, out int s) == AfResult.Ok && s != 0, false);
+        }
+    }
+
+    public bool? IsAfmfEnabled(int gpuIndex)
+    {
+        lock (_lock)
+        {
+            if (!Ready) return null;
+            return ReadEnabledCore(gpuIndex);
+        }
+    }
+
+    public bool TrySetAfmfEnabled(int gpuIndex, bool enabled)
+    {
+        lock (_lock)
+        {
+            if (!Ready) return false;
+            bool written = Guard(() => NativeMethods.AfmfSetEnabled(gpuIndex, enabled ? 1 : 0) == AfResult.Ok, false);
+            if (!written) return false;
+            return ReadEnabledCore(gpuIndex) == enabled;
+        }
+    }
+
+    /// <summary>Raw GPU metrics for the metrics layer. Null when unavailable.</summary>
+    public AfGpuMetrics? TryGetGpuMetrics(int gpuIndex)
+    {
+        lock (_lock)
+        {
+            if (!Ready) return null;
+            return Guard(() => NativeMethods.GetGpuMetrics(gpuIndex, out AfGpuMetrics m) == AfResult.Ok ? m : (AfGpuMetrics?)null, null);
+        }
+    }
+
+    private bool? ReadEnabledCore(int gpuIndex) =>
+        Guard(() => NativeMethods.AfmfIsEnabled(gpuIndex, out int e) == AfResult.Ok ? e != 0 : (bool?)null, null);
+
+    private bool Ready => !_disposed && _initialized && IsAvailable;
+
+    /// <summary>Turns a vanished/incompatible DLL at call time into "unavailable" instead of a crash.</summary>
+    private T Guard<T>(Func<T> call, T fallback)
+    {
+        try
+        {
+            return call();
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            MarkUnavailable($"{NativeMethods.LibraryName}.dll failed: {ex.Message}");
+            return fallback;
+        }
+    }
+
+    private void ShutdownCore()
+    {
+        if (!_initialized) return;
+        try { NativeMethods.Shutdown(); } catch { /* DLL gone: nothing to release */ }
+        _initialized = false;
+        IsAvailable = false;
+    }
+
+    public void Dispose()
+    {
+        lock (_lock)
+        {
+            if (_disposed) return;
+            ShutdownCore();
+            _disposed = true;
+            UnavailableReason ??= "Controller disposed.";
+        }
+    }
+}
