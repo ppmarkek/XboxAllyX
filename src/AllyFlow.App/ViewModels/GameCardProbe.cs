@@ -54,7 +54,8 @@ public sealed partial class GameCardViewModel
     {
         (_headline, _detail, _confirmed, _needsElevation, _evidence) = (title, detail, confirmed, needsElevation, evidence);
         foreach (var name in new[] { nameof(CheckLabel), nameof(CanCheck), nameof(CheckTitle), nameof(CheckDetails),
-                     nameof(CheckColor), nameof(NeedsElevation), nameof(CanSwitchAfmf), nameof(CheckEvidence), nameof(HasCheckEvidence) })
+                     nameof(CheckColor), nameof(NeedsElevation), nameof(CanSwitchAfmf), nameof(CanSwitchLowFps), nameof(CheckEvidence),
+                     nameof(HasCheckEvidence) })
             OnPropertyChanged(name);
     }
 
@@ -177,8 +178,9 @@ public sealed partial class GameCardViewModel
             bool startedBeforeAfmf = gameStarted is { } gs && afmfOn is { } on && gs < on;
             string file = KeepCheckFile(runner.LastCsvPath, now, game.DisplayName);
             KeepCheckFile(etl, now, game.DisplayName);
-            string evidence = Evidence(probe, amdFps.Count, gameStarted, afmfOn, file, traceError);
-            ReportVerdict(probe, now, game.DisplayName, startedBeforeAfmf, evidence);
+            ReadTuning(); // the evidence names the AFMF 2.1 options the check ran with
+            string evidence = Evidence(probe, amdFps.Count, gameStarted, afmfOn, file, traceError, TuningEvidence());
+            ReportVerdict(probe, now, game.DisplayName, startedBeforeAfmf, gameStarted, evidence);
             AppServices.Journal.Info($"{game.DisplayName}: проверка AFMF — {CheckTitle}. {CheckDetails} {evidence}");
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
@@ -199,10 +201,16 @@ public sealed partial class GameCardViewModel
         }
     }
 
-    private void ReportVerdict(AfmfProbe p, DateTimeOffset now, string game, bool startedBeforeAfmf, string evidence)
+    private void ReportVerdict(AfmfProbe p, DateTimeOffset now, string game, bool startedBeforeAfmf, DateTimeOffset? gameStarted,
+        string evidence)
     {
         string when = now.ToLocalTime().ToString("HH:mm:ss", Texts.Ru);
         string gameFps = Fps(p.GameFps);
+        // Under 50 fps the frame rate is the likeliest reason for missing frames: it goes before the other causes.
+        string? lowFps = LowFpsAdvice(p.GameFps, gameStarted);
+        string reasons = lowFps is null
+            ? Hints(p, startedBeforeAfmf)
+            : lowFps + "\nДругие возможные причины:\n" + Hints(p, startedBeforeAfmf);
         switch (p.Verdict)
         {
             case AfmfVerdict.NoFrames:
@@ -224,7 +232,10 @@ public sealed partial class GameCardViewModel
                     (p.Driver is { Repeated: > 0 } d
                         ? $"{when} · драйвер AMD сообщил о {d.Repeated} повторённых кадрах за 5 с."
                         : $"{when} · драйвер выводил каждый кадр игры в среднем {Num(p.RowsPerPresent, "0.0")} раза.") +
-                    " Новых промежуточных кадров нет: при быстром движении AFMF повторяет кадр. Проверьте ещё раз при плавном движении.");
+                    " Новых промежуточных кадров нет: при быстром движении AFMF повторяет кадр. Проверьте ещё раз при плавном движении." +
+                    (_tuning is { FastMotionResponse: AfmfFastMotionResponse.RepeatFrames }
+                        ? " Чтобы вместо повторов были смешанные кадры, нажмите «Настроить AFMF для 25–30 к/с»."
+                        : ""));
                 return;
 
             case AfmfVerdict.CounterShowsMore:
@@ -233,16 +244,16 @@ public sealed partial class GameCardViewModel
                 return;
 
             case AfmfVerdict.DriverReportsNone:
-                Report("Генерация не работает",
+                Report(lowFps is null ? "Генерация не работает" : "Генерации нет, у игры меньше 50 к/с",
                     $"{when} · драйвер AMD сообщил о {p.Driver!.FrameEvents} кадрах игры за 5 с, и ни один из них не создан AFMF. " +
-                    "Настройка AFMF включена, но в этой игре он кадры не генерирует.\n" + Hints(p, startedBeforeAfmf), evidence: evidence);
+                    "Настройка AFMF включена, но в этой игре он кадры не генерирует.\n" + reasons, evidence: evidence);
                 return;
 
             case AfmfVerdict.CounterShowsSame:
-                Report("Похоже, генерация не работает",
+                Report(lowFps is null ? "Похоже, генерация не работает" : "Похоже, генерации нет, у игры меньше 50 к/с",
                     $"{when} · счётчик AMD показывает {Fps(p.AmdFps)} к/с, столько же, сколько рисует игра ({gameFps} к/с). " +
                     "При работающем AFMF он примерно вдвое выше. Настройка AFMF включена, но в этой игре кадры, похоже, не генерируются.\n" +
-                    Hints(p, startedBeforeAfmf), evidence: evidence);
+                    reasons, evidence: evidence);
                 return;
 
             default:
@@ -257,7 +268,7 @@ public sealed partial class GameCardViewModel
                     (p.AmdSamples == 0 ? ", а счётчик FPS AMD для этой игры недоступен" : "") +
                     ". Это не значит, что AFMF не работает. Посмотрите, стало ли движение плавнее, или включите FPS в оверлее AMD: " +
                     "при работающем AFMF он примерно вдвое выше. Если генерация видна, нажмите «Отметить: AFMF работает».\n" +
-                    "Если плавнее не стало:\n" + Hints(p, startedBeforeAfmf), evidence: evidence);
+                    "Если плавнее не стало:\n" + reasons, evidence: evidence);
                 return;
         }
 
@@ -290,7 +301,7 @@ public sealed partial class GameCardViewModel
     }
 
     private static string Evidence(AfmfProbe p, int amdAttempts, DateTimeOffset? gameStarted, DateTimeOffset? afmfOn, string file,
-        string? traceError)
+        string? traceError, string tuning)
     {
         var parts = new List<string>
         {
@@ -301,6 +312,7 @@ public sealed partial class GameCardViewModel
                 : "отчёты драйвера: не записаны" + (traceError is null ? "" : $" ({traceError})"),
             p.AmdFps is { } amd ? $"счётчик AMD {Fps(amd)} к/с ({p.AmdSamples} из {amdAttempts} замеров)" : $"счётчик AMD: нет данных ({p.AmdSamples} из {amdAttempts})",
             "вывод: " + (p.PresentMode ?? "—") + (p.HasFrameTypeColumn ? "" : ", без FrameType"),
+            tuning,
         };
         if (gameStarted is { } gs) parts.Add($"игра запущена в {gs.ToLocalTime().ToString("HH:mm:ss", Texts.Ru)}");
         if (afmfOn is { } on) parts.Add($"AFMF включён в {on.ToLocalTime().ToString("HH:mm:ss", Texts.Ru)}");

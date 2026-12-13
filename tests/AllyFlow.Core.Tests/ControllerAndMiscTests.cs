@@ -69,6 +69,8 @@ public sealed class AdlxControllerTests(Xunit.Abstractions.ITestOutputHelper out
         Assert.Equal(296, (int)Marshal.OffsetOf<AfGpuInfo>(nameof(AfGpuInfo.VramMb)));
         Assert.Equal(56, (int)Marshal.OffsetOf<AfGpuMetrics>(nameof(AfGpuMetrics.TimestampMs)));
         Assert.Equal(64, Unsafe.SizeOf<AfGpuMetrics>());
+        Assert.Equal(20, Unsafe.SizeOf<AfAfmfTuning>());
+        Assert.Equal(16, (int)Marshal.OffsetOf<AfAfmfTuning>(nameof(AfAfmfTuning.FastMotionResponse)));
     }
 
     [Fact]

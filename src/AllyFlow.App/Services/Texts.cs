@@ -1,4 +1,5 @@
 using System.Globalization;
+using AllyFlow.Core.Adlx;
 using AllyFlow.Core.Contracts;
 using AllyFlow.Core.Sessions;
 
@@ -133,6 +134,92 @@ public static class Texts
     }
 
     private static string OnOff(bool? v) => v switch { true => "включён", false => "выключен", null => "не читается" };
+
+    // ---- AFMF 2.1 options ----
+    private const string NotInDriver = "нет в этом драйвере";
+
+    public static string SearchMode(AfmfSearchMode? m) => m switch
+    {
+        AfmfSearchMode.Auto => "авто",
+        AfmfSearchMode.Standard => "стандартный",
+        AfmfSearchMode.High => "высокий",
+        null => NotInDriver,
+        _ => m.ToString()!,
+    };
+
+    public static string FastMotion(AfmfFastMotionResponse? r) => r switch
+    {
+        AfmfFastMotionResponse.RepeatFrames => "повтор кадра",
+        AfmfFastMotionResponse.BlendedFrames => "смешивание кадров",
+        null => NotInDriver,
+        _ => r.ToString()!,
+    };
+
+    public static string Preset(AfmfPerformanceMode? m) => m switch
+    {
+        AfmfPerformanceMode.Auto => "авто",
+        AfmfPerformanceMode.Quality => "качество",
+        AfmfPerformanceMode.Performance => "производительность",
+        null => NotInDriver,
+        _ => m.ToString()!,
+    };
+
+    public static string Algorithm(AfmfAlgorithm? a) => a switch
+    {
+        AfmfAlgorithm.Auto => "авто",
+        AfmfAlgorithm.Enhanced => "улучшенный",
+        AfmfAlgorithm.Standard => "стандартный",
+        null => NotInDriver,
+        _ => a.ToString()!,
+    };
+
+    /// <summary>«поиск движения — высокий; при быстром движении — смешивание кадров; пресет — качество».</summary>
+    public static string Tuning(AfmfTuning t, bool withAlgorithm = false) =>
+        $"поиск движения — {SearchMode(t.SearchMode)}; при быстром движении — {FastMotion(t.FastMotionResponse)}; " +
+        $"пресет — {Preset(t.PerformanceMode)}" + (withAlgorithm && t.Algorithm is { } a ? $"; алгоритм — {Algorithm(a)}" : "");
+
+    /// <summary>Names of the requested options the driver does not have, e.g. «при быстром движении»; empty when none.</summary>
+    public static string MissingOptions(AfmfTuningResult r)
+    {
+        if (r.Requested is not { } asked || r.Target is not { } done) return "";
+        var missing = new List<string>();
+        if (asked.SearchMode is not null && done.SearchMode is null) missing.Add("поиск движения");
+        if (asked.FastMotionResponse is not null && done.FastMotionResponse is null) missing.Add("смешивание кадров при быстром движении");
+        if (asked.PerformanceMode is not null && done.PerformanceMode is null) missing.Add("пресет");
+        return string.Join(", ", missing);
+    }
+
+    /// <summary>Russian outcome of «Настроить AFMF для 25–30 к/с» or its restore, for the line under the button.</summary>
+    /// <param name="afmfOn">AFMF value in the driver now; some drivers may take the options only while AFMF is on.</param>
+    public static string TuningResult(AfmfTuningResult r, bool lowFps, bool restoredSaved, DateTimeOffset at, bool? afmfOn)
+    {
+        string time = at.ToLocalTime().ToString("HH:mm:ss");
+        string missing = MissingOptions(r);
+        string skipped = missing.Length > 0 ? $" В этом драйвере нет настройки: {missing}, она пропущена." : "";
+        return r.Outcome switch
+        {
+            AfmfTuningOutcome.Changed when lowFps =>
+                $"✓ В {time} драйвер AMD принял настройки для 25–30 к/с.{skipped} Перезапустите игру и нажмите «Проверить генерацию»: " +
+                "проверка покажет, появились ли кадры." + (afmfOn == false ? " AFMF сейчас выключен: включите его кнопкой выше." : ""),
+            AfmfTuningOutcome.Changed => restoredSaved
+                ? $"✓ В {time} возвращены настройки AFMF, которые стояли до Ally Flow."
+                : $"✓ В {time} возвращены настройки AMD по умолчанию.",
+            AfmfTuningOutcome.AlreadySet when lowFps => $"Настройки для 25–30 к/с уже стоят в драйвере (проверено в {time}).{skipped}",
+            AfmfTuningOutcome.AlreadySet => $"Эти настройки уже стоят в драйвере (проверено в {time}).",
+            AfmfTuningOutcome.NotSupported => TuningNotSupported,
+            AfmfTuningOutcome.Busy => SessionActions.WriterBusyMessage,
+            _ => "Драйвер не подтвердил настройки AFMF" + (r.After is { } now ? $": сейчас {Tuning(now)}." : ".") +
+                 (afmfOn == false
+                     ? " AFMF сейчас выключен: включите его кнопкой выше и повторите."
+                     : " Возможно, их держит профиль игры в AMD Software или Armoury Crate SE."),
+        };
+    }
+
+    public const string TuningNotSupported =
+        "Драйвер AMD не даёт программам менять настройки AFMF 2.1. Обновите драйвер видеокарты (Armoury Crate SE → " +
+        "«Центр обновлений») или выставьте их вручную в AMD Software: Adrenalin, в настройках AMD Fluid Motion Frames: " +
+        "режим поиска (Search Mode) — высокий, режим производительности (Performance Mode) — качество, реакция на быстрое " +
+        "движение (Fast Motion Response) — смешанные кадры.";
 
     /// <summary>Russian reason for a failed frame capture.</summary>
     public static string CaptureError(AllyFlow.Metrics.PresentMon.PresentMonException e) => e.Kind switch

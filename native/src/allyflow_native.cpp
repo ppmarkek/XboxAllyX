@@ -115,6 +115,16 @@ af_result get_afmf(int32_t gpu_index, IADLX3DAMDFluidMotionFramesPtr& out) {
     return from_adlx(ar, "GetAMDFluidMotionFrames");
 }
 
+// AFMF 2.1 options live on IADLX3DAMDFluidMotionFrames1, exposed only by drivers with AFMF 2.1.
+af_result get_afmf1(IADLX3DAMDFluidMotionFrames1Ptr& out) {
+    IADLX3DAMDFluidMotionFramesPtr afmf;
+    af_result r = get_afmf(0, afmf);
+    if (r != AF_OK) return r;
+    out = IADLX3DAMDFluidMotionFrames1Ptr(afmf);
+    if (!out) return fail(AF_ERR_NOT_SUPPORTED, "IADLX3DAMDFluidMotionFrames1 (AFMF 2.1 options) not exposed by driver");
+    return AF_OK;
+}
+
 } // namespace
 
 extern "C" {
@@ -316,6 +326,60 @@ AF_API af_result AF_CALL af_get_current_fps(int32_t* out_fps) {
     if (v <= 0) return fail(AF_ERR_NOT_SUPPORTED, "FPS not reported (no full-screen 3D application)");
     *out_fps = static_cast<int32_t>(v);
     return AF_OK;
+}
+
+AF_API af_result AF_CALL af_afmf_get_tuning(af_afmf_tuning* out) {
+    if (!g_adlx) return AF_ERR_NOT_INITIALIZED;
+    if (!out) return AF_ERR_INVALID_ARG;
+    out->algorithm_supported = 0;
+    out->algorithm = out->search_mode = out->performance_mode = out->fast_motion_response = -1;
+    IADLX3DAMDFluidMotionFrames1Ptr afmf1;
+    af_result r = get_afmf1(afmf1);
+    if (r != AF_OK) return r;
+
+    adlx_bool supported = false;
+    if (ADLX_SUCCEEDED(afmf1->IsSupportedAlgorithm(&supported)) && supported) {
+        out->algorithm_supported = 1;
+        ADLX_AFMF_ALGORITHM alg = AFMF_ALGORITHM_AUTO;
+        if (ADLX_SUCCEEDED(afmf1->GetAlgorithm(&alg))) out->algorithm = alg;
+    }
+    ADLX_AFMF_SEARCH_MODE_TYPE sm = AFMF_SEARCH_MODE_AUTO;
+    if (ADLX_SUCCEEDED(afmf1->GetSearchMode(&sm))) out->search_mode = sm;
+    ADLX_AFMF_PERFORMANCE_MODE_TYPE pm = AFMF_PERFORMANCE_MODE_AUTO;
+    if (ADLX_SUCCEEDED(afmf1->GetPerformanceMode(&pm))) out->performance_mode = pm;
+    ADLX_AFMF_FAST_MOTION_RESP fm = AFMF_RESP_REPEAT_FRAMES;
+    if (ADLX_SUCCEEDED(afmf1->GetFastMotionResponse(&fm))) out->fast_motion_response = fm;
+    return AF_OK;
+}
+
+AF_API af_result AF_CALL af_afmf_set_tuning(const af_afmf_tuning* desired) {
+    if (!g_adlx) return AF_ERR_NOT_INITIALIZED;
+    if (!desired) return AF_ERR_INVALID_ARG;
+    if (desired->algorithm > 2 || desired->search_mode > 2 || desired->performance_mode > 2 || desired->fast_motion_response > 1)
+        return fail(AF_ERR_INVALID_ARG, "AFMF tuning value out of range");
+    IADLX3DAMDFluidMotionFrames1Ptr afmf1;
+    af_result r = get_afmf1(afmf1);
+    if (r != AF_OK) return r;
+
+    // Every requested field is written even if an earlier one fails; the first failure is reported.
+    af_result first = AF_OK;
+    auto keep = [&first](af_result rr) { if (first == AF_OK && rr != AF_OK) first = rr; };
+    if (desired->algorithm >= 0) {
+        adlx_bool supported = false;
+        if (ADLX_FAILED(afmf1->IsSupportedAlgorithm(&supported)) || !supported)
+            keep(fail(AF_ERR_NOT_SUPPORTED, "AFMF algorithm cannot be chosen on this driver"));
+        else
+            keep(from_adlx(afmf1->SetAlgorithm(static_cast<ADLX_AFMF_ALGORITHM>(desired->algorithm)), "AFMF SetAlgorithm"));
+    }
+    if (desired->search_mode >= 0)
+        keep(from_adlx(afmf1->SetSearchMode(static_cast<ADLX_AFMF_SEARCH_MODE_TYPE>(desired->search_mode)), "AFMF SetSearchMode"));
+    if (desired->performance_mode >= 0)
+        keep(from_adlx(afmf1->SetPerformanceMode(static_cast<ADLX_AFMF_PERFORMANCE_MODE_TYPE>(desired->performance_mode)),
+                       "AFMF SetPerformanceMode"));
+    if (desired->fast_motion_response >= 0)
+        keep(from_adlx(afmf1->SetFastMotionResponse(static_cast<ADLX_AFMF_FAST_MOTION_RESP>(desired->fast_motion_response)),
+                       "AFMF SetFastMotionResponse"));
+    return first;
 }
 
 // ---- Diagnostic extension (allyflow_diag_ext.h) ----

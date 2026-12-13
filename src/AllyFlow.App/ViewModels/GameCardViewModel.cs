@@ -278,10 +278,11 @@ public sealed partial class GameCardViewModel : ObservableObject
 
     public string Status { get => _status; set => SetProperty(ref _status, value); }
 
-    /// <summary>Reads the driver now; the card updates through <see cref="AppState.Afmf"/>.</summary>
+    /// <summary>Reads the driver now (AFMF and its 2.1 options); the card updates through <see cref="AppState.Afmf"/>.</summary>
     public void RefreshDriver()
     {
         AppServices.State.RefreshAfmf();
+        ReadTuning();
         UpdateAfmf();
     }
 
@@ -307,7 +308,7 @@ public sealed partial class GameCardViewModel : ObservableObject
                      nameof(AfmfState), nameof(AfmfStateText), nameof(AfmfDetailText), nameof(CanConfirmAfmf),
                      nameof(IsAfmfOn), nameof(CanSwitchAfmf), nameof(SwitchLabel), nameof(DriverHeadline),
                      nameof(DriverColor), nameof(DriverDetailText), nameof(ProfileHint), nameof(CheckTitle),
-                     nameof(CheckDetails), nameof(CheckColor),
+                     nameof(CheckDetails), nameof(CheckColor), nameof(LowFpsDetail),
                  })
             OnPropertyChanged(name);
     }

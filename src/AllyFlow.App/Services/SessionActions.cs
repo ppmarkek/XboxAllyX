@@ -1,4 +1,5 @@
-﻿using AllyFlow.Core.Contracts;
+﻿using AllyFlow.Core.Adlx;
+using AllyFlow.Core.Contracts;
 using AllyFlow.Core.Sessions;
 using Microsoft.UI.Dispatching;
 
@@ -162,6 +163,79 @@ public sealed class SessionActions
                 break;
         }
         return result;
+    }
+
+    /// <summary>
+    /// «Настроить AFMF для 25–30 к/с» (<paramref name="lowFps"/> true) and its restore. Writes the AFMF 2.1 options, which
+    /// are system-wide and permanent like the AFMF switch, under the writer lock, and verifies them by reading back. The
+    /// values found before the first change are kept in the settings, so the restore puts them back even after a restart
+    /// of Ally Flow; without them it puts back AMD's defaults. The algorithm option is never written.
+    /// </summary>
+    public AfmfTuningResult SetLowFpsTuning(bool lowFps, string trigger)
+    {
+        AfmfTuning? saved = AppServices.Settings.Current.AfmfTuningBeforeLowFps;
+        AfmfTuning desired = lowFps ? AfmfTuning.LowFps : (saved ?? AfmfTuning.Defaults) with { Algorithm = null };
+        if (AppServices.FluidMotion is not IAfmfTuner tuner)
+            return new AfmfTuningResult(AfmfTuningOutcome.NotSupported, null, null, null, desired);
+        if (!_writer.TryAcquire())
+        {
+            _journal.Warn($"Настройки AFMF 2.1 не изменены ({trigger}): {WriterBusyMessage}");
+            return new AfmfTuningResult(AfmfTuningOutcome.Busy, null, null, null, desired);
+        }
+
+        AfmfTuningResult r;
+        try
+        {
+            r = AfmfTuningSwitch.Apply(tuner, desired);
+        }
+        catch (Exception ex)
+        {
+            _journal.Error($"Настройки AFMF 2.1 не изменены ({trigger}): {ex.Message}");
+            r = new AfmfTuningResult(AfmfTuningOutcome.Failed, null, null, null, desired);
+        }
+        finally
+        {
+            Sync(); // releases the writer lock unless a comparison session holds it
+        }
+
+        // Keep what stood before the first change; forget it once it is back in place.
+        if (lowFps && r.Outcome == AfmfTuningOutcome.Changed && saved is null && r.Before is { } before)
+            SaveTuningBackup(before with { Algorithm = null, AlgorithmSupported = false });
+        else if (!lowFps && r.Succeeded && saved is not null)
+            SaveTuningBackup(null);
+
+        string missing = Texts.MissingOptions(r);
+        string note = missing.Length > 0 ? $" Нет в драйвере: {missing}." : "";
+        switch (r.Outcome)
+        {
+            case AfmfTuningOutcome.Changed when lowFps:
+                _journal.Info($"AFMF 2.1 настроен для 25–30 к/с ({trigger}): {Texts.Tuning(r.After!, true)}. " +
+                              $"Было: {Texts.Tuning(r.Before!, true)}.{note}");
+                break;
+            case AfmfTuningOutcome.Changed:
+                _journal.Info($"Настройки AFMF 2.1 возвращены ({trigger}, {(saved is null ? "значения AMD по умолчанию" : "значения до Ally Flow")}): " +
+                              $"{Texts.Tuning(r.After!, true)}.");
+                break;
+            case AfmfTuningOutcome.AlreadySet:
+                _journal.Info($"Настройки AFMF 2.1 уже стояли ({trigger}): {Texts.Tuning(r.Before!, true)}.{note}");
+                break;
+            case AfmfTuningOutcome.NotSupported:
+                _journal.Warn($"Настройки AFMF 2.1 недоступны ({trigger}): драйвер не даёт их менять (нет IADLX3DAMDFluidMotionFrames1 " +
+                              "или ни одной из настроек).");
+                break;
+            case AfmfTuningOutcome.Failed:
+                _journal.Error($"Драйвер не подтвердил настройки AFMF 2.1 ({trigger}). Просили: {Texts.Tuning(desired)}; сейчас: " +
+                               (r.After is { } now ? Texts.Tuning(now, true) : "не читается") + ".");
+                break;
+        }
+        return r;
+    }
+
+    private static void SaveTuningBackup(AfmfTuning? value)
+    {
+        var s = AppServices.Settings.Current.Clone();
+        s.AfmfTuningBeforeLowFps = value;
+        AppServices.Settings.Save(s);
     }
 
     public SessionRestoreResult EndSession()

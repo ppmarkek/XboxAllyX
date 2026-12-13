@@ -63,6 +63,25 @@
                                         Style="{StaticResource AfSecondaryButtonStyle}" HorizontalAlignment="Stretch" />
                             </StackPanel>
                         </Grid>
+                        <Border Height="1" Background="{ThemeResource AfStrokeBrush}" />
+                        <!-- AFMF 2.1 options for a game at 25–30 fps: best effort, the check above shows the result. -->
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind ViewModel.LowFpsTitle, Mode=OneWay}" FontSize="22" FontWeight="SemiBold"
+                                           Foreground="{x:Bind ViewModel.LowFpsColor, Mode=OneWay}" TextWrapping="Wrap" />
+                                <TextBlock Text="{x:Bind ViewModel.LowFpsValues, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextCaption}"
+                                           Visibility="{x:Bind ViewModel.HasLowFpsValues, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind ViewModel.LowFpsDetail, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextCaption}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" x:Name="LowFpsButton" Content="{x:Bind ViewModel.LowFpsLabel, Mode=OneWay}" MinWidth="260"
+                                    Click="LowFps_Click" IsEnabled="{x:Bind ViewModel.CanSwitchLowFps, Mode=OneWay}"
+                                    Style="{StaticResource AfSecondaryButtonStyle}" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{x:Bind ViewModel.LowFpsLabel, Mode=OneWay}" />
+                        </Grid>
                     </StackPanel>
                 </Border>
                 <Grid ColumnSpacing="{StaticResource AfSpace5}">

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AllyFlow.App.Input;
+using AllyFlow.Core.Adlx;
 
 namespace AllyFlow.App.Services;
 
@@ -30,6 +31,12 @@ public sealed class AppSettings
 
     /// <summary>Ask Windows for administrator rights at start (one UAC prompt). PresentMon needs them for frame capture.</summary>
     public bool RunElevated { get; set; } = true;
+
+    /// <summary>
+    /// AFMF 2.1 options as they were before «Настроить AFMF для 25–30 к/с»; the restore button writes them back.
+    /// Null when the low-fps tuning was not applied by Ally Flow (or was already restored).
+    /// </summary>
+    public AfmfTuning? AfmfTuningBeforeLowFps { get; set; }
 
     public AppSettings Clone() => (AppSettings)MemberwiseClone();
 }

@@ -8,6 +8,12 @@ Both binaries use the static CRT and need no VC++ redistributable.
 `allyflow-diag.exe` is a console report tool built on the DLL. It also uses a few extra
 diagnostic exports declared in `src/allyflow_diag_ext.h`; those are not part of the shared contract.
 
+`af_afmf_get_tuning` and `af_afmf_set_tuning` read and write the AFMF 2.1 options of
+`IADLX3DAMDFluidMotionFrames1` (search mode, performance mode, fast motion response, and the
+algorithm on drivers that offer it). A field the driver does not report reads as -1, and a field
+set to -1 is left unchanged. The app uses them for its «Настроить AFMF для 25–30 к/с» button and
+never writes the algorithm; `allyflow-diag` only reads the options.
+
 ## Build
 
 Requirements: Visual Studio with the x64 C++ toolset (VS 18 Insiders works, including its

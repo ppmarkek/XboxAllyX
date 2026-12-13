@@ -60,6 +60,20 @@ public struct AfGpuMetrics
 }
 
 /// <summary>
+/// Mirror of <c>af_afmf_tuning</c> (20 bytes). Values mirror the ADLX enums; -1 means «not reported» on read and «leave
+/// unchanged» on write.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct AfAfmfTuning
+{
+    public int AlgorithmSupported;
+    public int Algorithm;
+    public int SearchMode;
+    public int PerformanceMode;
+    public int FastMotionResponse;
+}
+
+/// <summary>
 /// Source-generated P/Invoke over AllyFlow.Native.dll. Not thread-safe (native contract): callers serialize.
 /// Any call can throw <see cref="DllNotFoundException"/> or <see cref="EntryPointNotFoundException"/>
 /// when the native DLL is missing or outdated.
@@ -117,6 +131,16 @@ public static unsafe partial class NativeMethods
     [LibraryImport(LibraryName, EntryPoint = "af_get_current_fps")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     public static partial AfResult GetCurrentFps(out int fps);
+
+    /// <summary>AFMF 2.1 options; <see cref="AfResult.NotSupported"/> when the driver does not expose them.</summary>
+    [LibraryImport(LibraryName, EntryPoint = "af_afmf_get_tuning")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial AfResult AfmfGetTuning(out AfAfmfTuning tuning);
+
+    /// <summary>Writes the fields of <paramref name="desired"/> that are not -1.</summary>
+    [LibraryImport(LibraryName, EntryPoint = "af_afmf_set_tuning")]
+    [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    public static partial AfResult AfmfSetTuning(in AfAfmfTuning desired);
 
     // ---- Managed helpers -------------------------------------------------------------
 

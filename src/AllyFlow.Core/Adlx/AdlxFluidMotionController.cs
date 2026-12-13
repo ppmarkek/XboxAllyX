@@ -9,7 +9,7 @@ namespace AllyFlow.Core.Adlx;
 /// GPUs are re-enumerated on every <see cref="GetGpus"/> call so a resume from sleep finds the adapter again.
 /// All native calls are serialized by a lock (the native API is not thread-safe).
 /// </summary>
-public sealed class AdlxFluidMotionController : IFluidMotionController
+public sealed class AdlxFluidMotionController : IFluidMotionController, IAfmfTuner
 {
     private readonly Lock _lock = new();
     private bool _initialized;
@@ -211,6 +211,65 @@ public sealed class AdlxFluidMotionController : IFluidMotionController
             {
                 return null; // older AllyFlow.Native.dll: everything else still works
             }
+        }
+    }
+
+    public AfmfTuning? TryGetTuning()
+    {
+        lock (_lock)
+        {
+            if (!Ready) return null;
+            return ReadTuningCore();
+        }
+    }
+
+    public bool TrySetTuning(AfmfTuning desired)
+    {
+        ArgumentNullException.ThrowIfNull(desired);
+        lock (_lock)
+        {
+            if (!Ready) return false;
+            var native = new AfAfmfTuning
+            {
+                Algorithm = desired.Algorithm is { } a ? (int)a : -1,
+                SearchMode = desired.SearchMode is { } s ? (int)s : -1,
+                PerformanceMode = desired.PerformanceMode is { } p ? (int)p : -1,
+                FastMotionResponse = desired.FastMotionResponse is { } f ? (int)f : -1,
+            };
+            try
+            {
+                if (NativeMethods.AfmfSetTuning(in native) != AfResult.Ok) return false;
+            }
+            catch (EntryPointNotFoundException)
+            {
+                return false;
+            }
+            // Like SetEnabled, the driver may apply 3D settings asynchronously: give the read-back a moment.
+            long deadline = Environment.TickCount64 + (long)VerifyTimeout.TotalMilliseconds;
+            while (ReadTuningCore() is not { } now || !now.Matches(desired))
+            {
+                if (!Ready || Environment.TickCount64 >= deadline) return true; // written; the caller's read-back decides
+                Thread.Sleep(VerifyStep);
+            }
+            return true;
+        }
+    }
+
+    private AfmfTuning? ReadTuningCore()
+    {
+        try
+        {
+            if (NativeMethods.AfmfGetTuning(out AfAfmfTuning t) != AfResult.Ok) return null;
+            return new AfmfTuning(
+                t.SearchMode is >= 0 and <= 2 ? (AfmfSearchMode)t.SearchMode : null,
+                t.FastMotionResponse is >= 0 and <= 1 ? (AfmfFastMotionResponse)t.FastMotionResponse : null,
+                t.PerformanceMode is >= 0 and <= 2 ? (AfmfPerformanceMode)t.PerformanceMode : null,
+                t.Algorithm is >= 0 and <= 2 ? (AfmfAlgorithm)t.Algorithm : null,
+                t.AlgorithmSupported != 0);
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return null; // older AllyFlow.Native.dll
         }
     }
 

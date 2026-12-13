@@ -67,6 +67,7 @@ public sealed partial class GameCardPage : Page, IConsolePage
     private void ToLibrary_Click(object sender, RoutedEventArgs e) => AppServices.State.RequestNavigate("library");
     private void Compare_Click(object sender, RoutedEventArgs e) => AppServices.State.RequestNavigate("compare");
     private void Switch_Click(object sender, RoutedEventArgs e) => ViewModel.ToggleAfmf();
+    private void LowFps_Click(object sender, RoutedEventArgs e) => ViewModel.ToggleLowFps();
     private void Elevate_Click(object sender, RoutedEventArgs e) => ViewModel.RestartElevated();
     private async void Check_Click(object sender, RoutedEventArgs e) => await ViewModel.CheckGenerationAsync();
 

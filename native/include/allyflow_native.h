@@ -87,6 +87,24 @@ AF_API af_result AF_CALL af_get_gpu_metrics(int32_t gpu_index, af_gpu_metrics* o
  * AF_ERR_NOT_SUPPORTED. Whether it includes AFMF frames is to be confirmed on the device. */
 AF_API af_result AF_CALL af_get_current_fps(int32_t* out_fps);
 
+/* AFMF 2.1 tuning (IADLX3DAMDFluidMotionFrames1), system-wide like AFMF itself. Values mirror the ADLX enums:
+ *   algorithm            0 auto, 1 enhanced, 2 standard
+ *   search_mode          0 auto, 1 standard, 2 high (larger motion search, for fast motion)
+ *   performance_mode     0 auto, 1 quality, 2 performance
+ *   fast_motion_response 0 repeat frames, 1 blended frames
+ * In af_afmf_get_tuning a field the driver does not report is -1. In af_afmf_set_tuning a field set to -1 is left
+ * unchanged; algorithm_supported is ignored. Both return AF_ERR_NOT_SUPPORTED when the driver does not expose AFMF 2.1. */
+typedef struct af_afmf_tuning {
+    int32_t algorithm_supported;  /* 1 if the algorithm can be chosen */
+    int32_t algorithm;
+    int32_t search_mode;
+    int32_t performance_mode;
+    int32_t fast_motion_response;
+} af_afmf_tuning;
+
+AF_API af_result AF_CALL af_afmf_get_tuning(af_afmf_tuning* out_tuning);
+AF_API af_result AF_CALL af_afmf_set_tuning(const af_afmf_tuning* desired);
+
 #ifdef __cplusplus
 }
 #endif
