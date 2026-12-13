@@ -44,6 +44,8 @@
                          Content="Известные конфликты" Checked="Section_Checked" GotFocus="Section_GotFocus" />
             <RadioButton x:Name="SecInterface" GroupName="settingsSection" Style="{StaticResource AfSectionRowStyle}" Tag="3"
                          Content="Интерфейс" Checked="Section_Checked" GotFocus="Section_GotFocus" />
+            <RadioButton x:Name="SecRights" GroupName="settingsSection" Style="{StaticResource AfSectionRowStyle}" Tag="4"
+                         Content="Права администратора" Checked="Section_Checked" GotFocus="Section_GotFocus" />
         </StackPanel>
 
         <ScrollViewer x:Name="DetailsScroller" Grid.Row="1" Grid.Column="1" Margin="-8,0"
@@ -52,7 +54,7 @@
                 <!-- ============ Gamepad combo ============ -->
                 <StackPanel x:Name="PanelGamepad" Spacing="{StaticResource AfSpace4}">
                     <TextBlock Style="{StaticResource AfTextBody}"
-                               Text="Удерживайте выбранные кнопки, чтобы выключить AFMF и завершить сессию. Пока идёт сессия, сочетание работает и во время игры. Кнопки Xbox, Command Center и Library недоступны через XInput." />
+                               Text="Удерживайте выбранные кнопки, чтобы выключить AFMF и завершить сессию. Пока AFMF включён или идёт сессия, сочетание работает и во время игры. Кнопки Xbox, Command Center и Library недоступны через XInput." />
                     <ItemsRepeater ItemsSource="{x:Bind ViewModel.Buttons}">
                         <ItemsRepeater.Layout>
                             <UniformGridLayout MinItemWidth="260" MinItemHeight="56" MinRowSpacing="8" MinColumnSpacing="8"
@@ -182,6 +184,32 @@
                         <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ShowButtonHints, Mode=TwoWay}"
                                       AutomationProperties.Name="Показывать подсказки кнопок" />
                     </Grid>
+                </StackPanel>
+
+                <!-- ============ Administrator rights ============ -->
+                <StackPanel x:Name="PanelRights" Spacing="{StaticResource AfSpace3}" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource AfTextBody}"
+                               Text="AFMF включается и выключается без прав администратора. Права нужны PresentMon: без них Ally Flow не видит кадры игры, поэтому не работают проверка генерации и замер FPS." />
+                    <Grid ColumnSpacing="{StaticResource AfSpace5}" Background="{ThemeResource AfSurfaceBrush}"
+                          CornerRadius="{StaticResource AfRadiusCard}" Padding="24,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Запрашивать права при запуске" Style="{StaticResource AfTextBodyLarge}" FontWeight="SemiBold" />
+                            <TextBlock Text="Windows спросит разрешение один раз при каждом запуске Ally Flow. Если выбрать «Нет», приложение работает дальше без проверки кадров."
+                                       Style="{StaticResource AfTextCaption}" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="RightsToggle" Grid.Column="1" IsOn="{x:Bind ViewModel.RunElevated, Mode=TwoWay}"
+                                      AutomationProperties.Name="Запрашивать права администратора при запуске" />
+                    </Grid>
+                    <TextBlock Text="{x:Bind ViewModel.RightsStatus}" Style="{StaticResource AfTextBody}" FontWeight="SemiBold" />
+                    <Button Content="Перезапустить с правами администратора" HorizontalAlignment="Left" Padding="24,0"
+                            Style="{StaticResource AfPrimaryButtonStyle}" Click="RestartElevated_Click"
+                            Visibility="{x:Bind ViewModel.CanRestartElevated}" />
+                    <TextBlock Style="{StaticResource AfTextCaption}"
+                               Text="Без запроса при каждом запуске: один раз добавьте себя в группу «Пользователи журналов производительности». В PowerShell от имени администратора выполните Add-LocalGroupMember -SID S-1-5-32-559 -Member (whoami), затем выйдите из системы и войдите снова. После этого выключите запрос выше." />
                 </StackPanel>
             </Grid>
         </ScrollViewer>

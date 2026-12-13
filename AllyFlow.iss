@@ -1,8 +1,8 @@
-; Compile with Inno Setup 6 after publishing to artifacts\beta6.
+; Compile with Inno Setup 6 after publishing to artifacts\beta7.
 [Setup]
 AppId=AllyFlow.Windows.x64
 AppName=Ally Flow
-AppVersion=0.1.0-beta.6
+AppVersion=0.1.0-beta.7
 AppPublisher=Ally Flow
 DefaultDirName={localappdata}\Programs\Ally Flow
 PrivilegesRequired=lowest
@@ -26,7 +26,7 @@ Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Files]
-Source: "artifacts\beta6\*"; Excludes: "*.pdb"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+Source: "artifacts\beta7\*"; Excludes: "*.pdb"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Source: "artifacts\PresentMon-LICENSE.txt"; DestDir: "{app}"
 Source: "native\third_party\ADLX\ADLX SDK License Agreement.pdf"; DestDir: "{app}"
 Source: "{#GetEnv('ALLYFLOW_CRT')}\*.dll"; DestDir: "{app}"

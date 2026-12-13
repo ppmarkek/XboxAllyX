@@ -1,7 +1,10 @@
 using System.Collections.ObjectModel;
+using AllyFlow.App.Controls;
 using AllyFlow.App.Services;
 using AllyFlow.Core.Contracts;
+using AllyFlow.Core.Sessions;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Xaml.Media;
 
 namespace AllyFlow.App.ViewModels;
 
@@ -32,26 +35,39 @@ public sealed partial class GameCardViewModel : ObservableObject
     private bool _suppress;
     private FrameGenStatusInfo? _afmf;
     private string _status = "";
+    private bool? _lastEnabled;
+    /// <summary>When the frame check last found AMD AFMF frames of the selected game; cleared when AFMF changes.</summary>
+    private DateTimeOffset? _framesSeenAt;
+    private string? _switchMessage;
+    private DateTimeOffset _switchMessageAt;
+    private (AfmfReading, AfmfChange?, FrameGenStatusInfo, bool) _lastAfmfInputs;
 
     public GameCardViewModel()
     {
         _viewPower = AppServices.State.CurrentPower;
         AppServices.State.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(AppState.SelectedGame))
+            switch (e.PropertyName)
             {
-                Status = "";
-                ClearProbe();
-                _viewPower = AppServices.State.CurrentPower;
-                Refresh();
-            }
-            else if (e.PropertyName == nameof(AppState.CurrentPower))
-            {
-                OnPropertyChanged(nameof(PowerHint));
-                OnPropertyChanged(nameof(BatteryLabel));
-                OnPropertyChanged(nameof(AcLabel));
+                case nameof(AppState.SelectedGame):
+                    Status = "";
+                    _framesSeenAt = null;
+                    ClearProbe();
+                    _viewPower = AppServices.State.CurrentPower;
+                    Refresh();
+                    break;
+                case nameof(AppState.CurrentPower):
+                    OnPropertyChanged(nameof(PowerHint));
+                    OnPropertyChanged(nameof(BatteryLabel));
+                    OnPropertyChanged(nameof(AcLabel));
+                    break;
+                case nameof(AppState.Afmf):
+                case nameof(AppState.LastAfmfChange):
+                    UpdateAfmf();
+                    break;
             }
         };
+        UpdateAfmf();
     }
 
     public ObservableCollection<RecommendationItem> Recommendations { get; } = new();
@@ -82,10 +98,10 @@ public sealed partial class GameCardViewModel : ObservableObject
     public string AcLabel => AppServices.State.CurrentPower == PowerSource.AC ? "Сеть · сейчас" : "Сеть";
 
     public string PowerHint => _viewPower == AppServices.State.CurrentPower
-        ? "Выбор сохраняет профиль. Запустите игру и примените режим кнопкой ниже. Замер не нужен."
+        ? "Выбор сохраняется в профиле игры. Сам AFMF включается и выключается кнопкой вверху карточки."
         : $"Показан профиль «{Texts.Power(_viewPower)}». Сейчас питание: {Texts.Power(AppServices.State.CurrentPower)}.";
 
-    // ---- Mode of the viewed profile (moved here from the library) ----
+    // ---- Mode of the viewed profile: what suits this game. The driver itself is switched above. ----
     private GenerationMode ViewMode => Profile?.Mode ?? GenerationMode.None;
     public bool? ModeNone { get => ViewMode == GenerationMode.None; set => SetMode(value, GenerationMode.None); }
     public bool? ModeAfmf { get => ViewMode == GenerationMode.Afmf; set => SetMode(value, GenerationMode.Afmf); }
@@ -99,8 +115,29 @@ public sealed partial class GameCardViewModel : ObservableObject
         if (current.Mode == m) return;
         AppServices.State.SaveProfile(Game, current with { Mode = m, Rating = null });
         AppServices.Journal.Info($"{Game.DisplayName}: профиль «{Texts.Power(_viewPower)}» — {Texts.Mode(m)}.");
-        Status = "Выбран режим «" + Texts.Mode(m) + "». Драйвер пока не изменён.";
+        Status = "Режим «" + Texts.Mode(m) + "» сохранён в профиле. Драйвер не изменён: AFMF переключается кнопкой вверху.";
         Refresh();
+    }
+
+    /// <summary>What to do so the driver and the game menu match the profile's mode.</summary>
+    public string ProfileHint
+    {
+        get
+        {
+            bool? on = AppServices.State.Afmf.Enabled;
+            return ViewMode switch
+            {
+                GenerationMode.Afmf when on == false =>
+                    "В профиле выбран AFMF, а в драйвере он выключен: нажмите «Включить AFMF» вверху. В меню игры выключите её генерацию кадров и VSync.",
+                GenerationMode.Afmf =>
+                    "В меню игры выключите её генерацию кадров и VSync. AFMF действует на все игры, пока его не выключат.",
+                GenerationMode.InGame when on == true =>
+                    "В профиле выбрана генерация в игре, а AFMF в драйвере включён: выключите его вверху, чтобы не работали две генерации.",
+                GenerationMode.InGame => "Включите генерацию кадров в меню самой игры. AFMF должен быть выключен.",
+                _ when on == true => "В профиле выбрано «Без генерации», а AFMF в драйвере включён: выключите его вверху.",
+                _ => "Чтобы играть без генерации, выключите её и в меню самой игры.",
+            };
+        }
     }
 
     // ---- Last run ----
@@ -135,12 +172,91 @@ public sealed partial class GameCardViewModel : ObservableObject
     }
     public bool HasMissingNotes => MissingNotesText.Length > 0;
 
-    // ---- AFMF ----
+    // ---- AFMF state (driver value plus evidence for this game) ----
     public FrameGenState AfmfState => _afmf?.State ?? FrameGenState.Unavailable;
     public string AfmfStateText => _afmf?.Title ?? Texts.Missing;
     public string AfmfDetailText => (_afmf?.Detail ?? "") +
-        " Пока не подтверждено иное, настройка AFMF считается глобальной для драйвера.";
+        " Настройка AFMF в драйвере AMD глобальная: она действует на все игры.";
     public bool CanConfirmAfmf => _afmf?.State is FrameGenState.OnUnconfirmed or FrameGenState.Working;
+
+    // ---- AFMF switch: the real driver value; permanent, works without a running game ----
+    private AfmfReading Reading => AppServices.State.Afmf;
+    public bool IsAfmfOn => Reading.Enabled == true;
+    public bool CanSwitchAfmf => Reading.CanSwitch && !Checking;
+    public string SwitchLabel => IsAfmfOn ? "Выключить AFMF" : "Включить AFMF";
+
+    public string DriverHeadline => Reading.Enabled switch
+    {
+        true => "AFMF включён",
+        false => "AFMF выключен",
+        null => "AFMF недоступен",
+    };
+
+    public Brush DriverColor => Reading.Enabled switch
+    {
+        true when AfmfState == FrameGenState.Working => ThemeLookup.Brush("AfStateWorkingBrush", 0xFF4FD1A5),
+        true => ThemeLookup.Brush("AfAccentBrush", 0xFF8AA4FF),
+        false => ThemeLookup.Brush("AfTextSecondaryBrush", 0xFFA9B0BD),
+        null => ThemeLookup.Brush("AfStateUnavailableBrush", 0xFFFF7A6B),
+    };
+
+    /// <summary>The newest of: the last switch attempt, the last change seen (by Ally Flow or outside it).</summary>
+    public string DriverDetailText
+    {
+        get
+        {
+            if (!Reading.CanSwitch)
+                return (Reading.Problem ?? "Нет данных от драйвера.") + " AFMF можно переключить вручную в AMD Software: Adrenalin.";
+            var change = AppServices.State.LastAfmfChange;
+            if (_switchMessage is { } message && (change is null || _switchMessageAt >= change.At)) return message;
+            if (change is not null) return Texts.Change(change);
+            return "Значение прочитано из драйвера AMD. Пока окно Ally Flow на экране, оно обновляется каждые 4 секунды.";
+        }
+    }
+
+    /// <summary>Gamepad / button: flips the driver value.</summary>
+    public void ToggleAfmf() =>
+        SetAfmf(!IsAfmfOn, IsAfmfOn ? "кнопка «Выключить AFMF»" : "кнопка «Включить AFMF»");
+
+    /// <summary>
+    /// Sets AFMF in the driver and shows the result under the switch. Null when refused before touching the driver
+    /// (a check or a measurement is running); the reason is in <see cref="DriverDetailText"/>.
+    /// </summary>
+    public AfmfSwitchResult? SetAfmf(bool enabled, string trigger)
+    {
+        string? refusal = Checking ? "Дождитесь окончания проверки генерации."
+            : AppServices.Compare.IsRunning ? "Идёт замер на вкладке «Сравнение». Дождитесь его окончания или отмените замер."
+            : null;
+        if (refusal is not null)
+        {
+            ShowSwitchMessage(refusal);
+            return null;
+        }
+
+        AfmfSwitchResult r;
+        try
+        {
+            r = AppServices.Actions.SetAfmf(enabled, trigger);
+        }
+        catch (Exception ex)
+        {
+            AppServices.Journal.Error("Переключение AFMF: " + ex);
+            ShowSwitchMessage("Ошибка переключения AFMF. Подробности в журнале.");
+            return null;
+        }
+        ShowSwitchMessage(Texts.SwitchResult(r, DateTimeOffset.Now, Reading.Problem));
+        return r;
+    }
+
+    /// <summary>Last message shown under the switch, for the top bar's notice.</summary>
+    public string? SwitchMessage => _switchMessage;
+
+    private void ShowSwitchMessage(string message)
+    {
+        _switchMessage = message;
+        _switchMessageAt = DateTimeOffset.Now;
+        OnPropertyChanged(nameof(DriverDetailText));
+    }
 
     // ---- Rating ----
     public bool HasRating => Profile?.Rating is not null;
@@ -152,67 +268,37 @@ public sealed partial class GameCardViewModel : ObservableObject
 
     public string Status { get => _status; set => SetProperty(ref _status, value); }
 
-    public string ApplyLabel => ViewMode == GenerationMode.Afmf ? "Включить AFMF" : "Выключить AFMF";
-    public string ApplyHint => ViewMode switch
-    {
-        GenerationMode.Afmf => "Сначала выключите генерацию в игре и VSync. AFMF меняется для всего драйвера.",
-        GenerationMode.InGame => "AFMF будет выключен. Включите генерацию кадров в меню игры самостоятельно.",
-        _ => "Чтобы играть без генерации, выключите её и в меню самой игры."
-    };
-
-    public void ApplyNow()
-    {
-        if (Checking) return;
-        ClearProbe();
-        var game = Game;
-        if (game is null) return;
-        var state = AppServices.State;
-        state.RefreshPower();
-        if (_viewPower != state.CurrentPower)
-        {
-            Status = $"Выберите профиль «{Texts.Power(state.CurrentPower)}» для текущего питания.";
-            return;
-        }
-        if (AppServices.Compare.IsRunning)
-        {
-            Status = "Сначала завершите замер.";
-            return;
-        }
-        try
-        {
-            var process = WindowProcessEnumerator.FindRunning(game.Key);
-            if (process is null)
-            {
-                Status = $"Окно «{game.DisplayName}» не найдено. Запустите игру и повторите.";
-                return;
-            }
-            var profile = game.GetOrCreate(_viewPower);
-            var result = AppServices.Actions.Apply(game, profile, process.ProcessId);
-            RefreshDriver();
-            if (result is not (SessionApplyResult.Applied or SessionApplyResult.AlreadyInDesiredState))
-                Status = AppServices.Actions.LastApplyError ?? Texts.ApplyResult(result);
-            else if (AfmfState == FrameGenState.Unavailable)
-                Status = "Драйвер не подтвердил состояние AFMF. Проверьте AMD Software.";
-            else if (AfmfState == FrameGenState.Off)
-                Status = "AFMF выключен в драйвере.";
-            else
-                Status = "AFMF включён в драйвере. Проверьте генерацию в оверлее AMD во время игры.";
-        }
-        catch (Exception ex)
-        {
-            Status = "Ошибка применения режима. Проверьте журнал.";
-            AppServices.Journal.Error(ex.ToString());
-        }
-    }
-
+    /// <summary>Reads the driver now; the card updates through <see cref="AppState.Afmf"/>.</summary>
     public void RefreshDriver()
     {
-        var next = FrameGenStatus.Read(Profile);
-        bool changed = next.State != AfmfState;
-        if (_afmf == next) return;
+        AppServices.State.RefreshAfmf();
+        UpdateAfmf();
+    }
+
+    /// <summary>Recomputes the AFMF state from the last reading. A changed driver value voids the last frame check.</summary>
+    private void UpdateAfmf()
+    {
+        bool? enabled = Reading.Enabled;
+        if (enabled is not null && _lastEnabled is not null && enabled != _lastEnabled)
+        {
+            _framesSeenAt = null;
+            ClearProbe();
+        }
+        if (enabled is not null) _lastEnabled = enabled;
+
+        var next = FrameGenStatus.Describe(Reading, Profile, _framesSeenAt);
+        // Polling calls this every 4 s: raise only when something the card shows has changed.
+        var inputs = (Reading, AppServices.State.LastAfmfChange, next, Checking);
+        if (_afmf is not null && inputs.Equals(_lastAfmfInputs)) return;
+        _lastAfmfInputs = inputs;
         _afmf = next;
-        if (changed) ClearProbe();
-        foreach (var name in new[] { nameof(AfmfState), nameof(AfmfStateText), nameof(AfmfDetailText), nameof(CanConfirmAfmf) })
+        foreach (var name in new[]
+                 {
+                     nameof(AfmfState), nameof(AfmfStateText), nameof(AfmfDetailText), nameof(CanConfirmAfmf),
+                     nameof(IsAfmfOn), nameof(CanSwitchAfmf), nameof(SwitchLabel), nameof(DriverHeadline),
+                     nameof(DriverColor), nameof(DriverDetailText), nameof(ProfileHint), nameof(CheckTitle),
+                     nameof(CheckDetails), nameof(CheckColor),
+                 })
             OnPropertyChanged(name);
     }
 
@@ -225,11 +311,10 @@ public sealed partial class GameCardViewModel : ObservableObject
                  {
                      nameof(HasGame), nameof(NoGame), nameof(Title), nameof(KeyText), nameof(GameKey),
                      nameof(ShowBattery), nameof(ShowAc), nameof(BatteryLabel), nameof(AcLabel), nameof(PowerHint),
-                     nameof(ModeNone), nameof(ModeAfmf), nameof(ModeInGame), nameof(ModeText), nameof(ApplyLabel), nameof(ApplyHint),
+                     nameof(ModeNone), nameof(ModeAfmf), nameof(ModeInGame), nameof(ModeText), nameof(ProfileHint),
                      nameof(SourceFpsValue), nameof(MedianValue), nameof(P99Value),
                      nameof(SourceFpsSourceShort), nameof(MedianSourceShort), nameof(P99SourceShort),
                      nameof(LastRunText), nameof(MissingNotesText), nameof(HasMissingNotes),
-                     nameof(AfmfState), nameof(AfmfStateText), nameof(AfmfDetailText), nameof(CanConfirmAfmf),
                      nameof(HasRating), nameof(NoRating), nameof(GhostingValue), nameof(ResponsivenessValue),
                      nameof(RatingText), nameof(RatingDateText),
                  })

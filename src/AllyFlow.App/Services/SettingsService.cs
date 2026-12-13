@@ -28,6 +28,9 @@ public sealed class AppSettings
     /// <summary>Controller hints on the bottom bar.</summary>
     public bool ShowButtonHints { get; set; } = true;
 
+    /// <summary>Ask Windows for administrator rights at start (one UAC prompt). PresentMon needs them for frame capture.</summary>
+    public bool RunElevated { get; set; } = true;
+
     public AppSettings Clone() => (AppSettings)MemberwiseClone();
 }
 
@@ -52,6 +55,26 @@ public sealed class SettingsService
 
     public AppSettings Current { get; private set; }
     public event Action<AppSettings>? Changed;
+
+    /// <summary>
+    /// <see cref="AppSettings.RunElevated"/> read straight from the file, for start-up before the journal exists.
+    /// Missing or unreadable file: true (the default).
+    /// </summary>
+    public static bool PeekRunElevated(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return true;
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            return !(doc.RootElement.ValueKind == JsonValueKind.Object
+                     && doc.RootElement.TryGetProperty(nameof(AppSettings.RunElevated), out var v)
+                     && v.ValueKind == JsonValueKind.False);
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
 
     public void Save(AppSettings s)
     {

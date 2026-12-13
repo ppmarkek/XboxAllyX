@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using AllyFlow.App.Input;
 using AllyFlow.App.Services;
+using AllyFlow.Metrics.PresentMon;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AllyFlow.App.ViewModels;
@@ -145,6 +146,42 @@ public sealed class SettingsViewModel : ObservableObject
     {
         get => AppServices.Settings.Current.ShowButtonHints;
         set => SaveInterface(s => s.ShowButtonHints = value, nameof(ShowButtonHints), AppServices.Settings.Current.ShowButtonHints != value);
+    }
+
+    // ---- «Права администратора» ----
+    /// <summary>Ask for administrator rights at the next start (one UAC prompt).</summary>
+    public bool RunElevated
+    {
+        get => AppServices.Settings.Current.RunElevated;
+        set
+        {
+            if (AppServices.Settings.Current.RunElevated == value) return;
+            SaveInterface(s => s.RunElevated = value, nameof(RunElevated), differs: true);
+            Status = "Сохранено. Действует со следующего запуска Ally Flow.";
+        }
+    }
+
+    public string RightsStatus =>
+        Elevation.IsElevated
+            ? "Сейчас Ally Flow работает с правами администратора: проверка генерации и замер FPS доступны."
+            : PresentMonRunner.HasCaptureRights(out _)
+                ? "Сейчас Ally Flow работает без прав администратора, но захват кадров разрешён группой «Пользователи журналов производительности»."
+                : Elevation.CanElevate
+                    ? "Сейчас Ally Flow работает без прав администратора: проверка генерации и замер FPS недоступны."
+                    : "Ваша учётная запись Windows не администратор, поэтому Ally Flow не может попросить права. " +
+                      "Попросите администратора добавить вас в группу «Пользователи журналов производительности».";
+
+    public bool CanRestartElevated => Elevation.CanElevate;
+
+    public void RestartElevated()
+    {
+        var r = Elevation.RestartElevated(AppServices.State.SelectedGame?.Key, out string? error);
+        Status = r switch
+        {
+            Elevation.RelaunchResult.Declined => "Права не получены: в запросе Windows выбрано «Нет».",
+            Elevation.RelaunchResult.Failed => "Не удалось перезапустить: " + error,
+            _ => "Перезапуск с правами администратора…",
+        };
     }
 
     private void SaveInterface(Action<AppSettings> change, string name, bool differs)

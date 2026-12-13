@@ -1,5 +1,6 @@
 using System.Globalization;
 using AllyFlow.Core.Contracts;
+using AllyFlow.Core.Sessions;
 
 namespace AllyFlow.App.Services;
 
@@ -89,9 +90,49 @@ public static class Texts
     };
 
     public const string CaptureRightsMissing =
-        "Нет прав на захват кадров: PresentMon нужен запуск Ally Flow от имени администратора или членство " +
-        "в группе «Пользователи журналов производительности» (Performance Log Users). Добавить себя: " +
-        "net localgroup \"Performance Log Users\" %USERNAME% /add, затем выйти из системы и войти снова.";
+        "Нет прав на захват кадров: PresentMon нужны права администратора. Перезапустите Ally Flow с правами администратора " +
+        "(кнопка «Перезапустить с правами администратора» или «Да» в запросе Windows при запуске). Чтобы обходиться без " +
+        "запроса, один раз добавьте себя в группу «Пользователи журналов производительности»: в PowerShell от имени " +
+        "администратора выполните Add-LocalGroupMember -SID S-1-5-32-559 -Member (whoami), затем выйдите из системы и войдите снова.";
+
+    /// <summary>Russian outcome of the AFMF switch, for the line under it.</summary>
+    /// <param name="problem">Why AFMF cannot be read, from the current <see cref="AfmfReading"/>.</param>
+    public static string SwitchResult(AfmfSwitchResult r, DateTimeOffset at, string? problem)
+    {
+        string time = at.ToLocalTime().ToString("HH:mm:ss");
+        string wanted = r.Requested ? "включён" : "выключен";
+        return r.Outcome switch
+        {
+            AfmfSwitchOutcome.Changed when r.Requested =>
+                $"✓ AFMF включён в {time}, драйвер подтвердил значение. Переключитесь в игру: AFMF работает в полноэкранном " +
+                "или безрамочном режиме при выключенном VSync.",
+            AfmfSwitchOutcome.Changed => $"✓ AFMF выключен в {time}, драйвер подтвердил значение.",
+            AfmfSwitchOutcome.AlreadySet => $"AFMF уже {wanted} в драйвере (проверено в {time}).",
+            AfmfSwitchOutcome.Unavailable =>
+                (problem ?? "AMD ADLX недоступен.") + " Переключите AFMF в AMD Software: Adrenalin (Игры → Графика).",
+            AfmfSwitchOutcome.NotSupported =>
+                $"{r.Gpu?.Name ?? "Видеокарта"}: драйвер сообщает, что AFMF не поддерживается. Обновите драйвер AMD.",
+            AfmfSwitchOutcome.ReadFailed =>
+                "Не удалось прочитать состояние AFMF, поэтому настройка не изменена. Повторите или проверьте AMD Software.",
+            AfmfSwitchOutcome.VerifyFailed =>
+                $"Драйвер не подтвердил изменение: после записи AFMF {OnOff(r.After)}. Возможно, настройку держит " +
+                "Armoury Crate SE или профиль игры в AMD Software.",
+            AfmfSwitchOutcome.Busy => SessionActions.WriterBusyMessage,
+            _ => r.Outcome.ToString(),
+        };
+    }
+
+    /// <summary>Who changed AFMF last and when, e.g. «Включён в Ally Flow в 19:42:10 (кнопка «Включить AFMF»).».</summary>
+    public static string Change(AfmfChange c)
+    {
+        string what = c.Enabled ? "Включён" : "Выключен";
+        string time = c.At.ToLocalTime().ToString("HH:mm:ss");
+        return c.Origin == AfmfChangeOrigin.App
+            ? $"{what} в Ally Flow в {time} ({c.Trigger})."
+            : $"{what} вне Ally Flow, замечено в {time}: его переключили AMD Software, Armoury Crate SE или другая программа.";
+    }
+
+    private static string OnOff(bool? v) => v switch { true => "включён", false => "выключен", null => "не читается" };
 
     /// <summary>Russian reason for a failed frame capture.</summary>
     public static string CaptureError(AllyFlow.Metrics.PresentMon.PresentMonException e) => e.Kind switch

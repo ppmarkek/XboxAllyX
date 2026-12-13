@@ -30,6 +30,9 @@ public sealed partial class MainWindow : Window
 
     private readonly GamepadService _gamepad;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _driverTimer;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _noticeTimer;
+    private Notice? _transientNotice;
+    private bool? _shownAfmf;
     private bool _closing;
     private HotkeyService? _hotkey;
     private IConsolePage? _page;
@@ -59,6 +62,10 @@ public sealed partial class MainWindow : Window
         _driverTimer = DispatcherQueue.CreateTimer();
         _driverTimer.Interval = TimeSpan.FromSeconds(4);
         _driverTimer.Tick += (_, _) => ReadDriver();
+        _noticeTimer = DispatcherQueue.CreateTimer();
+        _noticeTimer.Interval = TimeSpan.FromSeconds(6);
+        _noticeTimer.IsRepeating = false;
+        _noticeTimer.Tick += (_, _) => DismissTransientNotice();
         AppServices.GameCard.PropertyChanged += DriverChanged;
         _gamepad.ConnectionChanged += connected => PadStatus.Text = connected
             ? "Геймпад ✓" : "Нет геймпада";
@@ -84,6 +91,13 @@ public sealed partial class MainWindow : Window
                 UpdateSessionBadge();
                 DispatcherQueue.TryEnqueue(ReadDriver);
                 UpdatePolling();
+            }
+            else if (e.PropertyName == nameof(AppState.Afmf))
+            {
+                // A confirmation of the previous value is wrong once the value changed (card switch, outside change).
+                if (_shownAfmf is not null && AppServices.State.Afmf.Enabled != _shownAfmf) DismissTransientNotice();
+                ShowDriver();
+                UpdatePolling(); // the panic combo also watches the game while AFMF is on
             }
             else if (e.PropertyName == nameof(AppState.Notice))
             {
@@ -111,6 +125,12 @@ public sealed partial class MainWindow : Window
         ToggleScreen();
         UpdatePolling();
         ReadDriver();
+        // Restarted with administrator rights from a game card: open that card again.
+        if (App.StartupGameKey is { } key && AppServices.State.FindGame(key) is { } game)
+        {
+            AppServices.State.SelectedGame = game;
+            Navigate("card", focusPage: true);
+        }
     }
 
     private void ReadDriver()
@@ -125,22 +145,77 @@ public sealed partial class MainWindow : Window
         if (e.PropertyName == nameof(AppServices.GameCard.AfmfState)) ShowDriver();
     }
 
+    /// <summary>Top-bar switch: word, glyph and color follow the driver value (and «работает» after a frame check).</summary>
     private void ShowDriver()
     {
+        var reading = AppServices.State.Afmf;
+        _shownAfmf = reading.Enabled;
         var state = AppServices.GameCard.AfmfState;
-        DriverBadge.Text = state switch
+        (string text, string glyph, string brush, uint fallback, string action) = reading.Enabled switch
         {
-            FrameGenState.Off => "AFMF · ВЫКЛ",
-            FrameGenState.Unavailable => "AFMF · НЕТ ДАННЫХ",
-            FrameGenState.Working => "AFMF · РАБОТАЕТ",
-            _ => "AFMF · ВКЛ в драйвере"
+            true when state == FrameGenState.Working => ("AFMF: ВКЛ · работает", "\uE930", "AfStateWorkingBrush", 0xFF4FD1A5u, "Выключить AFMF"),
+            true => ("AFMF: ВКЛ", "\uE930", "AfAccentBrush", 0xFF8AA4FFu, "Выключить AFMF"),
+            false => ("AFMF: ВЫКЛ", "\uE7E8", "AfTextSecondaryBrush", 0xFFA9B0BDu, "Включить AFMF"),
+            null when reading.Available && !reading.Supported =>
+                ("AFMF: не поддерживается", "\uE733", "AfStateUnavailableBrush", 0xFFFF7A6Bu, "Почему AFMF недоступен"),
+            null => ("AFMF: нет связи", "\uE733", "AfStateUnavailableBrush", 0xFFFF7A6Bu, "Почему AFMF недоступен"),
         };
-        DriverBadge.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(state switch
+        AfmfText.Text = text;
+        AfmfIcon.Glyph = glyph;
+        var fg = ThemeLookup.Brush(brush, fallback);
+        AfmfText.Foreground = fg;
+        AfmfIcon.Foreground = fg;
+        ToolTipService.SetToolTip(AfmfButton, action);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(AfmfButton, $"{text}. {action}");
+    }
+
+    private void AfmfButton_Click(object sender, RoutedEventArgs e)
+    {
+        var reading = AppServices.State.Afmf;
+        if (!reading.CanSwitch)
         {
-            FrameGenState.Working => Microsoft.UI.Colors.LightGreen,
-            FrameGenState.OnUnconfirmed => Microsoft.UI.Colors.Gold,
-            _ => Microsoft.UI.Colors.LightGray
-        });
+            AppServices.GameCard.RefreshDriver();
+            reading = AppServices.State.Afmf;
+        }
+        if (!reading.CanSwitch)
+        {
+            AppServices.State.ShowNotice(NoticeLevel.Warning, "AFMF недоступен",
+                (reading.Problem ?? "Нет данных от драйвера.") + " AFMF можно переключить вручную в AMD Software: Adrenalin.");
+            return;
+        }
+
+        bool enable = reading.Enabled != true;
+        DismissTransientNotice();
+        var r = AppServices.GameCard.SetAfmf(enable, "кнопка «AFMF» в верхней панели");
+        string message = AppServices.GameCard.SwitchMessage ?? "";
+        if (r is { Succeeded: true })
+        {
+            // The game card shows the same line under its switch; elsewhere a short confirmation says what happened.
+            if (_currentTag != "card" || AppServices.State.SelectedGame is null)
+                ShowTransientNotice(NoticeLevel.Info, enable ? "AFMF включён" : "AFMF выключен", message);
+        }
+        else
+        {
+            AppServices.State.ShowNotice(NoticeLevel.Error, enable ? "AFMF не включён" : "AFMF не выключен", message);
+        }
+    }
+
+    /// <summary>Confirmation that closes by itself after 6 s unless another notice replaced it.</summary>
+    private void ShowTransientNotice(NoticeLevel level, string title, string message)
+    {
+        AppServices.State.ShowNotice(level, title, message);
+        _transientNotice = AppServices.State.Notice;
+        _noticeTimer.Stop();
+        _noticeTimer.Start();
+    }
+
+    /// <summary>A switch confirmation must not outlive the value it confirms.</summary>
+    private void DismissTransientNotice()
+    {
+        _noticeTimer.Stop();
+        if (_transientNotice is not null && ReferenceEquals(AppServices.State.Notice, _transientNotice))
+            AppServices.State.DismissNotice();
+        _transientNotice = null;
     }
 
     private void ToggleScreen_Click(object sender, RoutedEventArgs e) => ToggleScreen();
@@ -425,6 +500,7 @@ public sealed partial class MainWindow : Window
 
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
+        if (_closing) return; // a last deactivation arrives after Closed; Content is gone by then
         _isActive = args.WindowActivationState != WindowActivationState.Deactivated;
         if (_isActive) _isMinimized = false;
         if (_isActive) { AppServices.State.RefreshPower(); ReadDriver(); }
@@ -444,7 +520,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// Foreground: full UI navigation polling. Background/minimized: no UI work; only the panic combo is watched
-    /// at 10 Hz, and only while a session is active (the combo is needed while the game has focus).
+    /// at 10 Hz, and only while a session is active or AFMF is on (the combo is needed while the game has focus).
     /// Animations are suspended whenever the window is not in front (§9).
     /// </summary>
     private void UpdatePolling()
@@ -455,9 +531,10 @@ public sealed partial class MainWindow : Window
         else _driverTimer.Stop();
         AppServices.State.IsForeground = foreground;
         MotionPolicy.IsSuspended = !foreground;
+        bool watchCombo = AppServices.State.ActiveSession is not null || AppServices.State.Afmf.Enabled == true;
         var mode = foreground
             ? GamepadPollMode.Foreground
-            : AppServices.State.ActiveSession is not null ? GamepadPollMode.ComboOnly : GamepadPollMode.Stopped;
+            : watchCombo ? GamepadPollMode.ComboOnly : GamepadPollMode.Stopped;
         _gamepad.SetMode(mode);
     }
 
@@ -536,6 +613,7 @@ public sealed partial class MainWindow : Window
     {
         _closing = true;
         _driverTimer.Stop();
+        _noticeTimer.Stop();
         AppServices.GameCard.PropertyChanged -= DriverChanged;
         AppServices.Compare.Cancel();
         AppServices.GameCard.ClearProbe();

@@ -5,9 +5,10 @@ using Microsoft.UI.Dispatching;
 namespace AllyFlow.App.Services;
 
 /// <summary>
-/// Session operations shared by pages, the hotkey and the gamepad panic combo.
-/// Holds <see cref="AfmfWriterLock"/> while the session manager owns a session, and keeps
-/// <see cref="AppState.ActiveSession"/> in sync with the manager after every call.
+/// AFMF operations shared by pages, the hotkey and the gamepad panic combo: the permanent manual switch
+/// (<see cref="SetAfmf"/>) and temporary sessions with restore (comparison runs).
+/// Holds <see cref="AfmfWriterLock"/> while the session manager owns a session (and for the moment of a manual switch),
+/// and keeps <see cref="AppState.ActiveSession"/> and <see cref="AppState.Afmf"/> in sync after every call.
 /// Ends the session automatically when the game process exits (<see cref="SessionExitWatcher"/>, 2 s poll on a
 /// thread-pool timer, so it works while the window is minimized; the end itself runs on the UI thread).
 /// </summary>
@@ -63,7 +64,7 @@ public sealed class SessionActions
         }
         finally
         {
-            Sync();
+            Sync("восстановление после сбоя");
         }
     }
 
@@ -106,7 +107,60 @@ public sealed class SessionActions
         }
 
         _journal.Info($"Применение «{Texts.Mode(profile.Mode)}» для {game.DisplayName} (PID {processId}): {Texts.ApplyResult(result)}.");
-        Sync();
+        Sync($"режим «{Texts.Mode(profile.Mode)}» для {game.DisplayName}");
+        return result;
+    }
+
+    /// <summary>
+    /// Manual switch («Включить AFMF» / «Выключить AFMF»). Permanent: no session journal and no running game needed, and
+    /// nothing restores it on game exit or app exit. An active temporary session (a comparison run) is ended first with
+    /// the usual restore rule, so its later restore can never undo this choice. The value is verified by reading it back.
+    /// </summary>
+    public AfmfSwitchResult SetAfmf(bool enabled, string trigger)
+    {
+        bool? initial = FrameGenStatus.ReadDriver().Enabled;
+        if (!_writer.TryAcquire())
+        {
+            _journal.Warn($"AFMF не переключён ({trigger}): {WriterBusyMessage}");
+            return new AfmfSwitchResult(AfmfSwitchOutcome.Busy, enabled, initial, initial, null);
+        }
+
+        AfmfSwitchResult result;
+        try
+        {
+            if (AppServices.Sessions.GetActiveSession() is not null)
+            {
+                SessionRestoreResult end = AppServices.Sessions.EndSession();
+                _journal.Info($"Временная сессия завершена перед ручным переключением AFMF: {Texts.RestoreResult(end)}.");
+            }
+            result = AfmfSwitch.Set(AppServices.FluidMotion, enabled);
+            // The session restore may already have put the requested value in place.
+            if (result.Outcome == AfmfSwitchOutcome.AlreadySet && initial is { } was && was != enabled)
+                result = result with { Outcome = AfmfSwitchOutcome.Changed, Before = was };
+        }
+        catch (Exception ex)
+        {
+            _journal.Error($"Переключение AFMF не удалось ({trigger}): {ex.Message}");
+            result = new AfmfSwitchResult(AfmfSwitchOutcome.VerifyFailed, enabled, initial, null, null);
+        }
+        finally
+        {
+            Sync(trigger, initial); // releases the writer lock: no session remains
+        }
+
+        string wanted = enabled ? "включён" : "выключен";
+        switch (result.Outcome)
+        {
+            case AfmfSwitchOutcome.Changed:
+                _journal.Info($"AFMF {wanted} вручную ({trigger}). Драйвер подтвердил значение, оно останется до следующего переключения.");
+                break;
+            case AfmfSwitchOutcome.AlreadySet:
+                _journal.Info($"AFMF уже был {wanted} ({trigger}).");
+                break;
+            default:
+                _journal.Error($"AFMF не {wanted} ({trigger}): {Texts.SwitchResult(result, DateTimeOffset.Now, _state.Afmf.Problem)}");
+                break;
+        }
         return result;
     }
 
@@ -128,7 +182,7 @@ public sealed class SessionActions
             _journal.Error("Восстановление: " + readError);
         else if (result == SessionRestoreResult.Failed) _journal.Error("Восстановление: " + Texts.RestoreResult(result) + ".");
         else _journal.Info("Восстановление: " + Texts.RestoreResult(result) + ".");
-        Sync();
+        Sync("возврат исходной настройки после сессии");
         return result;
     }
 
@@ -144,7 +198,7 @@ public sealed class SessionActions
         {
             _journal.Error($"Аварийное выключение не удалось ({trigger}): {ex.Message}");
         }
-        Sync();
+        Sync("быстрое отключение: " + trigger);
     }
 
     public void EndSessionOnExit()
@@ -187,10 +241,14 @@ public sealed class SessionActions
                "Закройте программу, которая держит файл (антивирус, синхронизация), и повторите.";
     }
 
-    /// <summary>Updates UI state from the manager and holds the writer lock exactly while a session exists.</summary>
-    private void Sync()
+    /// <summary>
+    /// Updates UI state from the manager and holds the writer lock exactly while a session exists.
+    /// With <paramref name="afmfTrigger"/> it also re-reads AFMF and credits a change to that app action.
+    /// </summary>
+    private void Sync(string? afmfTrigger = null, bool? afmfBefore = null)
     {
         _state.RefreshSession();
+        if (afmfTrigger is not null) _state.NoteAfmfAction(afmfTrigger, afmfBefore);
         if (_state.ActiveSession is not null)
         {
             if (!_writer.TryAcquire())

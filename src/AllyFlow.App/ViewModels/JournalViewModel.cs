@@ -26,7 +26,7 @@ public sealed class JournalViewModel : ObservableObject
         get
         {
             var s = AppServices.State.ActiveSession;
-            if (s is null) return "Активной сессии нет. Настройки AFMF приложением не изменены.";
+            if (s is null) return "Активной сессии нет. AFMF, переключённый кнопкой «Включить AFMF» или «Выключить AFMF», остаётся как есть: его ничто не откатывает.";
             return $"{AppServices.State.ActiveSessionName} (PID {s.ProcessId})\n" +
                    $"AFMF в сессии: {OnOff(s.AppliedAfmfEnabled)} · исходно: {OnOff(s.OriginalAfmfEnabled)}\n" +
                    $"Сессия начата {s.StartedAt.ToLocalTime():dd.MM HH:mm:ss}";

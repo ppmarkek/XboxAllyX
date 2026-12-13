@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using AllyFlow.Core.Contracts;
 using AllyFlow.Core.Power;
+using AllyFlow.Core.Sessions;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace AllyFlow.App.Services;
@@ -53,15 +54,17 @@ public enum NoticeLevel { Info, Warning, Error }
 /// <summary>Non-blocking message shown above the pages (driver changed, power changed mid-game, apply errors).</summary>
 public sealed record Notice(NoticeLevel Level, string Title, string Message);
 
-/// <summary>Shared UI state: library, selected game, active session, power and window state.</summary>
+/// <summary>Shared UI state: library, selected game, active session, AFMF driver value, power and window state.</summary>
 public sealed class AppState : ObservableObject
 {
     private readonly IProfileStore _store;
     private readonly ISessionManager _sessions;
     private readonly PowerSourceMonitor _power;
     private readonly JournalService _journal;
+    private readonly AfmfChangeTracker _afmfTracker = new();
     private GameEntry? _selected;
     private ActiveSessionInfo? _active;
+    private AfmfReading _afmf = AfmfReading.NotRead;
     private PowerSource _currentPower;
     private bool _isForeground = true;
     private Notice? _notice;
@@ -87,6 +90,38 @@ public sealed class AppState : ObservableObject
 
     /// <summary>Display name of the active session's game (library name, else the key).</summary>
     public string? ActiveSessionName => ActiveSession is { } s ? FindGame(s.GameKey)?.DisplayName ?? s.GameKey : null;
+
+    /// <summary>
+    /// Last reading of the driver's AFMF setting. Refreshed by <see cref="RefreshAfmf"/> (status polling while the window
+    /// is in front) and by <see cref="NoteAfmfAction"/> after every app action that may write AFMF. UI thread only.
+    /// </summary>
+    public AfmfReading Afmf { get => _afmf; private set => SetProperty(ref _afmf, value); }
+
+    /// <summary>Last AFMF change seen since Ally Flow started, with who made it; null if none.</summary>
+    public AfmfChange? LastAfmfChange => _afmfTracker.LastChange;
+
+    /// <summary>Reads AFMF from the driver. A change Ally Flow did not make is journaled as an outside change.</summary>
+    public void RefreshAfmf()
+    {
+        var reading = FrameGenStatus.ReadDriver();
+        var change = _afmfTracker.Observe(reading.Enabled, DateTimeOffset.Now);
+        Afmf = reading;
+        if (change is null) return;
+        _journal.Warn($"AFMF {(change.Enabled ? "включён" : "выключен")} вне Ally Flow (замечено в {change.At.ToLocalTime():HH:mm:ss}): " +
+                      "его переключили AMD Software, Armoury Crate SE или другая программа.");
+        OnPropertyChanged(nameof(LastAfmfChange));
+    }
+
+    /// <summary>Reads AFMF right after an app action that may have written it; a change is credited to Ally Flow.</summary>
+    /// <param name="trigger">What the app did, shown in the UI, e.g. «кнопка «Включить AFMF»».</param>
+    /// <param name="before">Value the action read before writing, when it has one.</param>
+    public void NoteAfmfAction(string trigger, bool? before = null)
+    {
+        var reading = FrameGenStatus.ReadDriver();
+        var change = _afmfTracker.NoteAppAction(reading.Enabled, DateTimeOffset.Now, trigger, before);
+        Afmf = reading;
+        if (change is not null) OnPropertyChanged(nameof(LastAfmfChange));
+    }
 
     public PowerSource CurrentPower { get => _currentPower; private set => SetProperty(ref _currentPower, value); }
 

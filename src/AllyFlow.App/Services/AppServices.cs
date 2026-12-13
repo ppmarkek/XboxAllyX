@@ -59,6 +59,8 @@ public static class AppServices
 
         State = new AppState(Profiles, Sessions, Power, Journal);
         State.ReloadGames();
+        State.RefreshAfmf(); // baseline for telling app changes from outside ones
+        Journal.Info(FrameGenStatus.JournalLine(State.Afmf));
         Actions = new SessionActions(State, Journal, WriterLock);
 
         Power.PowerSourceChanged += (_, e) => OnUi(uiQueue, () => State.OnPowerSourceChanged(e));
@@ -129,6 +131,30 @@ public static class AppServices
         if (!PresentMonRunner.HasCaptureRights(out _))
             return Texts.CaptureRightsMissing;
         return null;
+    }
+
+    /// <summary>True when frames cannot be captured only because of rights, and a restart with rights would fix it.</summary>
+    public static bool CaptureNeedsElevation() =>
+        PresentMon is not null && PresentMon.ResolveExecutable() is not null &&
+        !PresentMonRunner.HasCaptureRights(out _) && Elevation.CanElevate;
+
+    /// <summary>Journals whether frame capture has the rights it needs; tells the user once when they declined the prompt.</summary>
+    public static void ReportRights()
+    {
+        if (Elevation.StartupNote is { } note) Journal.Warn(note);
+        if (UsesDevServices) return;
+        if (Elevation.IsElevated)
+            Journal.Info("Ally Flow запущен с правами администратора: проверка генерации и замер FPS доступны.");
+        else if (PresentMonRunner.HasCaptureRights(out _))
+            Journal.Info("Ally Flow запущен без прав администратора; захват кадров разрешён группой «Пользователи журналов производительности».");
+        else
+            Journal.Warn("Ally Flow запущен без прав администратора: проверка генерации и замер FPS недоступны. " +
+                         "Перезапустить с правами можно в «Настройки → Права администратора».");
+
+        if (Elevation.DeclinedAtStartup)
+            State.ShowNotice(NoticeLevel.Info, "Без прав администратора",
+                "AFMF включается и выключается как обычно. Проверка генерации и замер FPS работают только с правами " +
+                "администратора: перезапустите Ally Flow и выберите «Да» в запросе Windows.");
     }
 
     private static void ShowDiagnosticsSuggestion(DiagnosticsSuggestion s)

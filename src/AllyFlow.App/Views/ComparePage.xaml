@@ -123,6 +123,8 @@
                                 <StackPanel Grid.Column="1" Spacing="{StaticResource AfSpace1}">
                                     <TextBlock Text="Замер кадров недоступен, оценка вручную" Style="{StaticResource AfTextBody}" FontWeight="SemiBold" />
                                     <TextBlock Text="{x:Bind ViewModel.CaptureWarning, Mode=OneWay}" Style="{StaticResource AfTextCaption}" />
+                                    <Button Content="Перезапустить с правами администратора" Margin="0,8,0,0" Click="Elevate_Click"
+                                            Visibility="{x:Bind ViewModel.CaptureNeedsElevation, Mode=OneWay}" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>

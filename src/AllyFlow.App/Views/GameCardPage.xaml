@@ -21,21 +21,45 @@
         <ScrollViewer Visibility="{x:Bind ViewModel.HasGame, Mode=OneWay}" HorizontalScrollMode="Disabled">
             <StackPanel Padding="{StaticResource AfPagePadding}" Spacing="{StaticResource AfSpace5}">
 
+                <!-- AFMF: the driver switch (permanent, no running game needed) and the frame check of this game. -->
                 <Border Style="{StaticResource AfCardStyle}">
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="6" VerticalAlignment="Center">
-                            <TextBlock Text="{x:Bind ViewModel.CheckTitle, Mode=OneWay}" FontSize="24" FontWeight="SemiBold"
-                                       Foreground="{x:Bind ViewModel.CheckColor, Mode=OneWay}" TextWrapping="Wrap" />
-                            <TextBlock Text="{x:Bind ViewModel.CheckDetails, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextCaption}" />
-                        </StackPanel>
-                        <Button Grid.Column="1" x:Name="CheckButton" Content="{x:Bind ViewModel.CheckLabel, Mode=OneWay}"
-                                Click="Check_Click" IsEnabled="{x:Bind ViewModel.CanCheck, Mode=OneWay}"
-                                Style="{StaticResource AfPrimaryButtonStyle}" VerticalAlignment="Center" />
-                    </Grid>
+                    <StackPanel Spacing="{StaticResource AfSpace4}">
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind ViewModel.DriverHeadline, Mode=OneWay}" FontSize="28" FontWeight="SemiBold"
+                                           Foreground="{x:Bind ViewModel.DriverColor, Mode=OneWay}" TextWrapping="Wrap" />
+                                <TextBlock Text="{x:Bind ViewModel.DriverDetailText, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextCaption}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" x:Name="SwitchButton" Content="{x:Bind ViewModel.SwitchLabel, Mode=OneWay}"
+                                    Click="Switch_Click" IsEnabled="{x:Bind ViewModel.CanSwitchAfmf, Mode=OneWay}" MinWidth="260"
+                                    Style="{StaticResource AfPrimaryButtonStyle}" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{x:Bind ViewModel.SwitchLabel, Mode=OneWay}" />
+                        </Grid>
+                        <Border Height="1" Background="{ThemeResource AfStrokeBrush}" />
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="6" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind ViewModel.CheckTitle, Mode=OneWay}" FontSize="22" FontWeight="SemiBold"
+                                           Foreground="{x:Bind ViewModel.CheckColor, Mode=OneWay}" TextWrapping="Wrap" />
+                                <TextBlock Text="{x:Bind ViewModel.CheckDetails, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextCaption}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="{StaticResource AfSpace2}" VerticalAlignment="Center">
+                                <Button x:Name="CheckButton" Content="{x:Bind ViewModel.CheckLabel, Mode=OneWay}" MinWidth="260"
+                                        Click="Check_Click" IsEnabled="{x:Bind ViewModel.CanCheck, Mode=OneWay}"
+                                        Style="{StaticResource AfSecondaryButtonStyle}" HorizontalAlignment="Stretch" />
+                                <Button x:Name="ElevateButton" Content="Перезапустить с правами администратора" MinWidth="260"
+                                        Click="Elevate_Click" Visibility="{x:Bind ViewModel.NeedsElevation, Mode=OneWay}"
+                                        Style="{StaticResource AfSecondaryButtonStyle}" HorizontalAlignment="Stretch" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
                 </Border>
                 <Grid ColumnSpacing="{StaticResource AfSpace5}">
                     <Grid.ColumnDefinitions>
@@ -87,7 +111,7 @@
                     <!-- Left: mode and measurement -->
                     <Border Style="{StaticResource AfCardStyle}" VerticalAlignment="Top">
                         <StackPanel Spacing="{StaticResource AfSpace4}">
-                            <TextBlock Text="Генерация кадров" Style="{StaticResource AfTextSubtitle}" />
+                            <TextBlock Text="Режим для этой игры" Style="{StaticResource AfTextSubtitle}" />
 
                             <StackPanel Spacing="{StaticResource AfSpace2}">
                                 <Grid ColumnSpacing="{StaticResource AfSpace2}">
@@ -105,9 +129,7 @@
                                                  IsChecked="{x:Bind ViewModel.ModeInGame, Mode=TwoWay}" />
                                 </Grid>
                                 <TextBlock Text="{x:Bind ViewModel.PowerHint, Mode=OneWay}" Style="{StaticResource AfTextCaption}" />
-                                <TextBlock Text="{x:Bind ViewModel.ApplyHint, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextBody}" />
-                                <Button x:Name="ApplyButton" Style="{StaticResource AfPrimaryButtonStyle}" HorizontalAlignment="Stretch"
-                                        Content="{x:Bind ViewModel.ApplyLabel, Mode=OneWay}" Click="Apply_Click" />
+                                <TextBlock Text="{x:Bind ViewModel.ProfileHint, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextBody}" />
                                 <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource AfTextBody}" />
                             </StackPanel>
 

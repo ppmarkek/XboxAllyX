@@ -35,12 +35,18 @@
             <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                 <Image Source="ms-appx:///AllyFlow.png" Width="28" Height="28"/>
                 <TextBlock Text="Ally Flow" FontSize="18" FontWeight="SemiBold" Foreground="#F5F8FF" VerticalAlignment="Center"/>
-                <TextBlock x:Name="DriverBadge" Text="AFMF · проверка" FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center"/>
                 <TextBlock x:Name="PadStatus" Text="Нет геймпада" FontSize="14" Foreground="#AEC4EF" VerticalAlignment="Center"/>
             </StackPanel>
             </Viewbox>
             </Grid>
             <StackPanel Grid.Column="1" x:Name="WindowActions" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8" Margin="0,0,150,0">
+                <!-- AFMF switch, reachable from every page: shows the driver value, a press flips it. Outside the drag region. -->
+                <Button x:Name="AfmfButton" Click="AfmfButton_Click" MinHeight="36" Padding="12,3" FontSize="15">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon x:Name="AfmfIcon" FontFamily="{StaticResource AfFontIcons}" FontSize="16" Glyph="&#xE7E8;" VerticalAlignment="Center" />
+                        <TextBlock x:Name="AfmfText" Text="AFMF · проверка" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <Button x:Name="ScreenToggle" Click="ToggleScreen_Click" Content="На весь экран" MinHeight="36" Padding="12,3" FontSize="14" />
                 <Button x:Name="MinButton" Click="Minimize_Click" Visibility="Collapsed" Content="—" AutomationProperties.Name="Свернуть" MinHeight="36" Padding="12,3"/>
                 <Button x:Name="ExitButton" Click="Exit_Click" Visibility="Collapsed" Content="✕" AutomationProperties.Name="Закрыть" MinHeight="36" Padding="12,3"/>

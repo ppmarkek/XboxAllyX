@@ -105,6 +105,7 @@ public sealed class CompareViewModel : ObservableObject
     private int _responsiveness = -1;
     private bool? _minimize;
     private int _runCounter;
+    private bool _captureNeedsElevation;
 
     public CompareViewModel(DispatcherQueue ui)
     {
@@ -367,6 +368,23 @@ public sealed class CompareViewModel : ObservableObject
     {
         try { CaptureWarning = AppServices.MeasurementUnavailableReason() ?? ""; }
         catch (Exception ex) { CaptureWarning = "Не удалось проверить PresentMon: " + ex.Message; }
+        bool needs = HasCaptureWarning && AppServices.CaptureNeedsElevation();
+        if (needs != _captureNeedsElevation)
+        {
+            _captureNeedsElevation = needs;
+            OnPropertyChanged(nameof(CaptureNeedsElevation));
+        }
+    }
+
+    /// <summary>Frames are not captured only for lack of administrator rights; a restart with «Да» in the prompt fixes it.</summary>
+    public bool CaptureNeedsElevation => _captureNeedsElevation;
+
+    public void RestartElevated()
+    {
+        if (IsRunning) return;
+        var r = Elevation.RestartElevated(Game?.Key, out string? error);
+        if (r == Elevation.RelaunchResult.Declined) Status = "Права не получены: в запросе Windows выбрано «Нет».";
+        else if (r == Elevation.RelaunchResult.Failed) Status = "Не удалось перезапустить: " + error;
     }
 
     /// <summary>B: cancel a running measurement and restore the settings that were active before.</summary>

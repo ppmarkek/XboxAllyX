@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
-using Windows.Storage.Pickers;
+using Microsoft.Windows.Storage.Pickers;
 
 namespace AllyFlow.App.Views;
 
@@ -200,9 +200,10 @@ public sealed partial class LibraryPage : Page, IConsolePage
     {
         try
         {
-            var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.ComputerFolder };
+            if (App.MainWindow is not { } window) return;
+            // Windows App SDK picker: unlike Windows.Storage.Pickers it also works while Ally Flow runs as administrator.
+            var picker = new FileOpenPicker(window.AppWindow.Id) { SuggestedStartLocation = PickerLocationId.ComputerFolder };
             picker.FileTypeFilter.Add(".exe");
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow));
             var file = await picker.PickSingleFileAsync();
             if (file is null) return;
             ViewModel.ManualKey = file.Path;

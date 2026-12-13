@@ -185,6 +185,7 @@ public sealed partial class ComparePage : Page, IConsolePage
     private void Revert_Click(object sender, RoutedEventArgs e) => ViewModel.Revert();
     private void Cancel_Click(object sender, RoutedEventArgs e) => ViewModel.Cancel();
     private void FindProcess_Click(object sender, RoutedEventArgs e) => ViewModel.FindProcess();
+    private void Elevate_Click(object sender, RoutedEventArgs e) => ViewModel.RestartElevated();
     private void SaveRating_Click(object sender, RoutedEventArgs e) => ViewModel.SaveRating();
     private void ToLibrary_Click(object sender, RoutedEventArgs e) => AppServices.State.RequestNavigate("library");
 

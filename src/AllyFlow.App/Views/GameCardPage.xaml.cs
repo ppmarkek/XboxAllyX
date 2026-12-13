@@ -54,7 +54,9 @@ public sealed partial class GameCardPage : Page, IConsolePage
     }
 
     public bool FocusDefault() =>
-        ViewModel.HasGame ? ConsoleHints.FocusKeyboard(CheckButton) : ConsoleHints.FocusKeyboard(ToLibraryButton);
+        ViewModel.HasGame
+            ? ConsoleHints.FocusKeyboard(SwitchButton) || ConsoleHints.FocusKeyboard(CheckButton)
+            : ConsoleHints.FocusKeyboard(ToLibraryButton);
 
     private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -64,9 +66,16 @@ public sealed partial class GameCardPage : Page, IConsolePage
 
     private void ToLibrary_Click(object sender, RoutedEventArgs e) => AppServices.State.RequestNavigate("library");
     private void Compare_Click(object sender, RoutedEventArgs e) => AppServices.State.RequestNavigate("compare");
-    private void Apply_Click(object sender, RoutedEventArgs e) => ViewModel.ApplyNow();
+    private void Switch_Click(object sender, RoutedEventArgs e) => ViewModel.ToggleAfmf();
+    private void Elevate_Click(object sender, RoutedEventArgs e) => ViewModel.RestartElevated();
     private async void Check_Click(object sender, RoutedEventArgs e) => await ViewModel.CheckGenerationAsync();
-    private void Refresh_Click(object sender, RoutedEventArgs e) { ViewModel.Refresh(); ViewModel.Status = "Статус AFMF обновлён."; }
+
+    private void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.Refresh();
+        ViewModel.Status = $"Статус AFMF прочитан из драйвера в {DateTime.Now:HH:mm:ss}: {ViewModel.DriverHeadline}.";
+    }
+
     private void Confirm_Click(object sender, RoutedEventArgs e) => ViewModel.ConfirmAfmfManually();
     private void FillDefaults_Click(object sender, RoutedEventArgs e) => ViewModel.FillDefaults();
 }

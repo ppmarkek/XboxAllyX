@@ -71,6 +71,7 @@ public sealed partial class SettingsPage : Page, IConsolePage
         1 => SecKeyboard,
         2 => SecConflicts,
         3 => SecInterface,
+        4 => SecRights,
         _ => SecGamepad,
     };
 
@@ -79,6 +80,7 @@ public sealed partial class SettingsPage : Page, IConsolePage
         1 => PanelKeyboard,
         2 => PanelConflicts,
         3 => PanelInterface,
+        4 => PanelRights,
         _ => PanelGamepad,
     };
 
@@ -103,6 +105,7 @@ public sealed partial class SettingsPage : Page, IConsolePage
         PanelKeyboard.Visibility = i == 1 ? Visibility.Visible : Visibility.Collapsed;
         PanelConflicts.Visibility = i == 2 ? Visibility.Visible : Visibility.Collapsed;
         PanelInterface.Visibility = i == 3 ? Visibility.Visible : Visibility.Collapsed;
+        PanelRights.Visibility = i == 4 ? Visibility.Visible : Visibility.Collapsed;
         DetailsScroller.ChangeView(null, 0, null, disableAnimation: true);
         if (changed) HintsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -113,4 +116,5 @@ public sealed partial class SettingsPage : Page, IConsolePage
     }
 
     private void Save_Click(object sender, RoutedEventArgs e) => ViewModel.Save();
+    private void RestartElevated_Click(object sender, RoutedEventArgs e) => ViewModel.RestartElevated();
 }
